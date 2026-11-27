@@ -142,6 +142,7 @@ export async function sendOrderConfirmationEmail(order: {
   shippingAddress: string; shippingState: string; shippingPincode: string;
   items: Array<{ productName: string; selectedSize: string; selectedColor: string; quantity: number; finalPrice: number }>;
   subtotal: number; total: number; shippingFee: number; paymentMethod: string; paymentStatus: string;
+  codAdvanceAmount?: number; balanceOnDelivery?: number;
 }) {
   if (!order.customerEmail) return { success: false, reason: "No customer email provided" };
 
@@ -183,9 +184,19 @@ export async function sendOrderConfirmationEmail(order: {
     </table>
     <div style="margin-top:15px;border-top:2px solid #041D16;padding-top:10px;text-align:right;">
       <p style="margin:2px 0;font-size:12px;">Subtotal: ₹${(order.subtotal || order.total).toLocaleString("en-IN")}</p>
-      ${order.shippingFee ? `<p style="margin:2px 0;font-size:12px;">Shipping: ₹${order.shippingFee}</p>` : '<p style="margin:2px 0;font-size:12px;color:#064E3B;">Shipping: FREE</p>'}
-      <p style="margin:6px 0 0;font-size:16px;font-weight:bold;color:#041D16;">Final Amount: ₹${(order.total || 0).toLocaleString("en-IN")}</p>
-      <p style="margin:2px 0;font-size:11px;color:#777;">Payment: <strong>${order.paymentMethod} (${order.paymentStatus})</strong></p>
+      ${order.shippingFee ? `<p style="margin:2px 0;font-size:12px;">Delivery Charge: ₹${order.shippingFee.toLocaleString("en-IN")}</p>` : '<p style="margin:2px 0;font-size:12px;color:#064E3B;">Delivery Charge: FREE</p>'}
+      <p style="margin:6px 0 0;font-size:16px;font-weight:bold;color:#041D16;">Total Amount: ₹${(order.total || 0).toLocaleString("en-IN")}</p>
+      ${(() => {
+        const isCod = (order.paymentMethod || "").toLowerCase() === "cod";
+        const adv = Number(order.codAdvanceAmount || 0);
+        const bal = Number(order.balanceOnDelivery ?? (isCod ? Math.max(0, (order.total || 0) - adv) : 0));
+        const paid = isCod ? adv : (order.paymentStatus === "Paid" ? (order.total || 0) : 0);
+        return `
+          <p style="margin:4px 0 0;font-size:12px;color:#064E3B;font-weight:bold;">Paid / Advance Amount: ₹${paid.toLocaleString("en-IN")}</p>
+          <p style="margin:2px 0;font-size:12px;color:${bal > 0 ? "#B45309" : "#064E3B"};font-weight:bold;">Pending / Remaining Balance: ₹${bal.toLocaleString("en-IN")}${bal > 0 ? " (Pending / COD)" : " (Paid in Full)"}</p>
+        `;
+      })()}
+      <p style="margin:4px 0 0;font-size:11px;color:#777;">Payment: <strong>${order.paymentMethod} (${order.paymentStatus})</strong></p>
     </div>
   </div>
 </div>`;

@@ -21,6 +21,12 @@ export default function AdminDashboardHome() {
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [purgingTarget, setPurgingTarget] = useState<string | null>(null);
   const [purgeFeedback, setPurgeFeedback] = useState<string | null>(null);
+  const [restockProduct, setRestockProduct] = useState<any | null>(null);
+  const [restockQty, setRestockQty] = useState<string>("10");
+  const [restockSize, setRestockSize] = useState<string>("");
+  const [restocking, setRestocking] = useState(false);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     loadMetrics();
@@ -31,6 +37,35 @@ export default function AdminDashboardHome() {
     const data = await adminApi.getDashboardMetrics();
     setMetrics(data);
     setLoading(false);
+  };
+
+  const handleQuickRestockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restockProduct) return;
+    const qty = Math.max(1, parseInt(restockQty, 10) || 0);
+    setRestocking(true);
+    const res = await adminApi.adjustStock(
+      restockProduct.id,
+      "ADD",
+      qty,
+      "Dashboard Quick Restock",
+      "Admin Console",
+      restockSize || undefined
+    );
+    setRestocking(false);
+    if (res.success) {
+      setRestockProduct(null);
+      loadMetrics();
+    } else {
+      alert(res.error || "Failed to restock product.");
+    }
+  };
+
+  const handleAdvanceOrderStage = async (orderId: string, nextStage: string) => {
+    setUpdatingOrderId(orderId);
+    await adminApi.updateOrderStatus(orderId, nextStage);
+    setUpdatingOrderId(null);
+    loadMetrics();
   };
 
   if (loading || !metrics) {
@@ -468,12 +503,17 @@ export default function AdminDashboardHome() {
                     <span className="text-xs font-bold text-rose-700 bg-rose-100/90 border border-rose-200 px-2.5 py-1 rounded-full">
                       {item.stock} left
                     </span>
-                    <Link
-                      to={`/admin/products/edit/${item.id}`}
-                      className="block text-[11px] text-[#064E3B] font-bold hover:underline mt-1.5"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRestockProduct(item);
+                        setRestockQty("10");
+                        setRestockSize(item.sizeOptions?.[0]?.size || "");
+                      }}
+                      className="block text-[11px] text-[#064E3B] font-bold hover:underline mt-1.5 ml-auto cursor-pointer"
                     >
                       + Quick Restock
-                    </Link>
+                    </button>
                   </div>
                 </div>
               ))
@@ -538,7 +578,20 @@ export default function AdminDashboardHome() {
                         <div className="text-[10px] text-stone-400">{order.shippingState || "Tamil Nadu"}</div>
                       </td>
                       <td className="py-3.5 text-stone-500 font-medium">
-                        {itemCount} items
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderId(expandedOrderId === orderDisplayId ? null : orderDisplayId)}
+                          className="underline decoration-dotted hover:text-[#064E3B] cursor-pointer"
+                        >
+                          {itemCount} items {expandedOrderId === orderDisplayId ? "▲" : "▼"}
+                        </button>
+                        {expandedOrderId === orderDisplayId && Array.isArray(order.items) && (
+                          <div className="mt-1.5 space-y-0.5 text-[10px] text-stone-600">
+                            {order.items.map((it: any, iIdx: number) => (
+                              <div key={iIdx}>• {it.productName || it.name} ({it.selectedSize || "Free"}) × {it.quantity}</div>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 font-bold text-stone-900">
                         ₹{totalAmount.toLocaleString("en-IN")}
@@ -553,11 +606,18 @@ export default function AdminDashboardHome() {
                         </span>
                       </td>
                       <td className="py-3.5">
-                        <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold border ${
-                          statusBadgeClasses[orderStage] || "bg-stone-100 text-stone-700 border-stone-200"
-                        }`}>
-                          {orderStage}
-                        </span>
+                        <select
+                          value={orderStage}
+                          disabled={updatingOrderId === orderDisplayId}
+                          onChange={(e) => handleAdvanceOrderStage(orderDisplayId, e.target.value)}
+                          className={`text-[10px] px-2 py-1 rounded-full font-bold border cursor-pointer focus:outline-none ${
+                            statusBadgeClasses[orderStage] || "bg-stone-100 text-stone-700 border-stone-200"
+                          }`}
+                        >
+                          {["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled"].map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
                       </td>
                     </tr>
                   );
@@ -610,7 +670,20 @@ export default function AdminDashboardHome() {
                     <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                       ★ {p.rating || 5}
                     </span>
-                    <p className="text-[10px] text-stone-400 font-medium mt-1">{p.reviews || 0} reviews</p>
+                    <p className="text-[10px] text-stone-500 font-semibold mt-1">
+                      Sold: {p.soldQuantity || 0} · Stock: {p.stock || 0}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRestockProduct(p);
+                        setRestockQty("10");
+                        setRestockSize(p.sizeOptions?.[0]?.size || "");
+                      }}
+                      className="text-[10px] font-bold text-[#064E3B] hover:underline mt-0.5 cursor-pointer"
+                    >
+                      Restock / Variants →
+                    </button>
                   </div>
                 </div>
               );
@@ -618,6 +691,112 @@ export default function AdminDashboardHome() {
           </div>
         </div>
       </div>
+
+      {/* Orders & Location Breakdown */}
+      {Array.isArray(metrics.locationBreakdown) && metrics.locationBreakdown.length > 0 && (
+        <div className="bg-white rounded-3xl border border-stone-200 p-6 sm:p-7 shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-sans font-bold text-lg text-stone-900 tracking-tight">
+                Orders & Location Breakdown
+              </h3>
+              <p className="text-xs text-stone-500">Order counts and revenue volume by region / state</p>
+            </div>
+            <Link to="/admin/orders" className="text-xs font-bold text-[#064E3B] hover:underline">
+              Manage All Orders →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {metrics.locationBreakdown.map((loc: any) => (
+              <div key={loc.location} className="p-3.5 rounded-2xl border border-[#E8E2D5] bg-[#FAF8F1]/60 space-y-1">
+                <p className="text-xs font-bold text-[#064E3B] truncate">📍 {loc.location}</p>
+                <p className="text-lg font-display font-bold text-stone-900">{loc.count} Orders</p>
+                <p className="text-[11px] font-semibold text-stone-500">₹{Number(loc.totalAmount || 0).toLocaleString("en-IN")}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Restock & Sold/Remaining Modal */}
+      {restockProduct && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl border border-stone-200 max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-stone-900">{restockProduct.name}</h3>
+                <p className="text-[11px] text-stone-500 font-mono">SKU: {restockProduct.sku || restockProduct.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRestockProduct(null)}
+                className="text-stone-400 hover:text-stone-700 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <span className="text-[10px] uppercase font-bold text-emerald-800 block">Units Sold</span>
+                <span className="text-lg font-bold text-[#064E3B]">{restockProduct.soldQuantity || 0}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <span className="text-[10px] uppercase font-bold text-amber-800 block">Remaining Stock</span>
+                <span className="text-lg font-bold text-amber-900">{restockProduct.stock || 0}</span>
+              </div>
+            </div>
+
+            {Array.isArray(restockProduct.sizeOptions) && restockProduct.sizeOptions.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase text-stone-600">Variant / Size Stock</p>
+                <div className="flex flex-wrap gap-2">
+                  {restockProduct.sizeOptions.map((so: any) => (
+                    <span key={so.size} className="text-[11px] px-2.5 py-1 rounded-lg bg-stone-100 border border-stone-200 font-semibold">
+                      {so.size}: {so.stock ?? 0}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleQuickRestockSubmit} className="space-y-3 pt-2 border-t border-stone-100">
+              {Array.isArray(restockProduct.sizeOptions) && restockProduct.sizeOptions.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">Target Size / Variant</label>
+                  <select
+                    value={restockSize}
+                    onChange={(e) => setRestockSize(e.target.value)}
+                    className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
+                  >
+                    {restockProduct.sizeOptions.map((so: any) => (
+                      <option key={so.size} value={so.size}>{so.size} (Current: {so.stock ?? 0})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">Add Stock Quantity</label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={restockQty}
+                  onChange={(e) => setRestockQty(e.target.value)}
+                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={restocking}
+                className="w-full py-2.5 rounded-xl bg-[#064E3B] text-white font-bold text-xs hover:bg-[#0B3D2E] transition cursor-pointer disabled:opacity-60"
+              >
+                {restocking ? "Updating Inventory..." : "Confirm Quick Restock"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Purge Test Data Modal */}
       {showPurgeModal && (

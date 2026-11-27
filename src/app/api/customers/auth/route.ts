@@ -110,8 +110,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: `A 6-digit verification OTP has been sent to ${targetEmail}.`,
-        email: targetEmail,
+        message: "If an email is registered with this account, a 6-digit verification OTP has been sent.",
       });
     }
 
@@ -151,7 +150,11 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (!customer.resetOtp || customer.resetOtp !== otp) {
+      const storedOtp = customer.resetOtp || "";
+      const otpBufA = Buffer.from(storedOtp, "utf-8");
+      const otpBufB = Buffer.from(otp, "utf-8");
+      const otpValid = storedOtp.length > 0 && otpBufA.length === otpBufB.length && crypto.timingSafeEqual(otpBufA, otpBufB);
+      if (!otpValid) {
         return NextResponse.json(
           { success: false, error: "Invalid OTP code. Please check your email or request a new OTP." },
           { status: 400 }
@@ -230,10 +233,12 @@ export async function POST(request: NextRequest) {
           customer.passwordHash = hashPassword(rawPassword);
           await customer.save();
         }
-      } else if (rawPassword) {
-        // First time password setup
-        customer.passwordHash = hashPassword(rawPassword);
-        await customer.save();
+      } else {
+        // Existing guest account without a password must verify ownership via Forgot Password OTP
+        return NextResponse.json(
+          { success: false, error: "Please use Forgot Password to set a password for your existing account." },
+          { status: 403 }
+        );
       }
     }
 
@@ -310,7 +315,7 @@ export async function POST(request: NextRequest) {
     });
 
     response.cookies.set("nithi_customer_token", token, {
-      httpOnly: false,
+      httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: 30 * 24 * 60 * 60, // 30 days

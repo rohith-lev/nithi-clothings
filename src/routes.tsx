@@ -35,7 +35,7 @@ function NotFound() {
     <div className="min-h-[60vh] flex items-center justify-center font-body text-center px-4">
       <div>
         <p className="font-display text-5xl font-bold text-[#DDD5C8] mb-4">404</p>
-        <p className="font-display text-2xl font-bold text-[#1A1008] mb-2">Page not found</p>
+        <h1 className="font-display text-2xl font-bold text-[#1A1008] mb-2">Page not found</h1>
         <a href="/" className="text-sm text-[#064E3B] font-semibold underline">
           Go back home
         </a>

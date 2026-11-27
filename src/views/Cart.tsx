@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router";
 import { useCart, getCartItemKey } from "../store/cart";
 import { useState } from "react";
 import FreeShippingProgress from "../components/FreeShippingProgress";
+import SEO from "../components/SEO";
 
 function calculateShipping(): { charge: number; message: string; isFree: boolean; threshold: number } {
   return { charge: 0, message: "🎉 FREE Delivery across all orders! (100% Complimentary Express Shipping)", isFree: true, threshold: 0 };
@@ -40,11 +41,12 @@ export default function Cart() {
   if (state.items.length === 0) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center font-body bg-[#FAF8F1]">
+        <SEO title="Shopping Bag" description="Review your Nithi Collections shopping bag and proceed to checkout." canonical="/cart" />
         <div className="text-center max-w-md p-8">
           <div className="text-6xl mb-4">🛍️</div>
-          <h2 className="font-display text-2xl font-bold text-[#064E3B] mb-2">
+          <h1 className="font-display text-2xl font-bold text-[#064E3B] mb-2">
             Your Shopping Bag is Empty
-          </h2>
+          </h1>
           <p className="text-xs text-[#5C635E] mb-6 leading-relaxed">
             Discover our authentic pure cotton nighties, elegant salwar sets, and handcrafted ensembles.
           </p>

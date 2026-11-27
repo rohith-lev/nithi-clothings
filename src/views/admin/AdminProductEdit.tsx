@@ -610,7 +610,7 @@ export default function AdminProductEdit() {
       tempPreviews.forEach((u) => {
         try {
           URL.revokeObjectURL(u);
-        } catch {}
+        } catch { }
       });
       setLocalPreviews([]);
 
@@ -640,7 +640,7 @@ export default function AdminProductEdit() {
       tempPreviews.forEach((u) => {
         try {
           URL.revokeObjectURL(u);
-        } catch {}
+        } catch { }
       });
       setLocalPreviews([]);
       alert(`❌ Network error during upload: ${err.message || "Failed to upload"}`);
@@ -949,8 +949,8 @@ export default function AdminProductEdit() {
       const finalStatus = isDraft
         ? "DRAFT"
         : (formData.stock || 0) === 0
-        ? "OUT OF STOCK"
-        : publishStatus;
+          ? "OUT OF STOCK"
+          : publishStatus;
 
       const payload: Product = {
         ...formData,
@@ -1057,13 +1057,12 @@ export default function AdminProductEdit() {
                   {formData.sku || "NO-SKU"}
                 </span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                    formData.status === "ACTIVE"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : formData.status === "OUT OF STOCK"
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${formData.status === "ACTIVE"
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : formData.status === "OUT OF STOCK"
                       ? "bg-rose-50 text-rose-700 border border-rose-200"
                       : "bg-amber-50 text-amber-700 border border-amber-200"
-                  }`}
+                    }`}
                 >
                   {formData.status}
                 </span>
@@ -1093,11 +1092,10 @@ export default function AdminProductEdit() {
             <button
               type="button"
               onClick={() => setActiveTab("preview")}
-              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 ${
-                activeTab === "preview"
-                  ? "bg-[#064E3B] text-[#FAF8F1] border-[#064E3B]"
-                  : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
-              }`}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 ${activeTab === "preview"
+                ? "bg-[#064E3B] text-[#FAF8F1] border-[#064E3B]"
+                : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                }`}
             >
               <EyeIcon size={14} />
               <span>Preview</span>
@@ -1144,50 +1142,47 @@ export default function AdminProductEdit() {
                   step.id === "basic"
                     ? Boolean(formData.name?.trim() && formData.category)
                     : step.id === "images"
-                    ? true // Image upload is optional
-                    : step.id === "pricing"
-                    ? Number(formData.price) > 0 && Number(formData.mrp) > 0
-                    : step.id === "inventory"
-                    ? Number(formData.stock) >= 0
-                    : step.id === "content"
-                    ? Boolean(formData.description?.trim())
-                    : (formData.sizeOptions?.length || 0) > 0;
+                      ? true // Image upload is optional
+                      : step.id === "pricing"
+                        ? Number(formData.price) > 0 && Number(formData.mrp) > 0
+                        : step.id === "inventory"
+                          ? Number(formData.stock) >= 0
+                          : step.id === "content"
+                            ? Boolean(formData.description?.trim())
+                            : (formData.sizeOptions?.length || 0) > 0;
 
                 return (
                   <button
                     key={step.id}
                     type="button"
                     onClick={() => handleNextStep(activeTab, step.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-2 border ${
-                      isActive
-                        ? "bg-[#064E3B] text-[#FAF8F1] border-[#064E3B] shadow-sm shadow-[#064E3B]/20"
-                        : isStepComplete
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-2 border ${isActive
+                      ? "bg-[#064E3B] text-[#FAF8F1] border-[#064E3B] shadow-sm shadow-[#064E3B]/20"
+                      : isStepComplete
                         ? "bg-white text-stone-800 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50/40"
                         : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100 hover:text-stone-900"
-                    }`}
+                      }`}
                   >
                     <span className="text-sm">{step.icon}</span>
                     <span className="truncate">{step.label}</span>
                     {step.id === "images" && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                          allImagesList.length > 0
-                            ? isActive
-                              ? "bg-white/20 text-white"
-                              : "bg-emerald-100 text-emerald-800"
-                            : isActive
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${allImagesList.length > 0
+                          ? isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-emerald-100 text-emerald-800"
+                          : isActive
                             ? "bg-stone-600 text-white"
                             : "bg-stone-100 text-stone-600"
-                        }`}
+                          }`}
                       >
                         {allImagesList.length}
                       </span>
                     )}
                     {isStepComplete ? (
                       <span
-                        className={`text-[11px] font-extrabold ${
-                          isActive ? "text-[#C9A227]" : "text-emerald-600"
-                        }`}
+                        className={`text-[11px] font-extrabold ${isActive ? "text-[#C9A227]" : "text-emerald-600"
+                          }`}
                         title="Step complete"
                       >
                         ✓
@@ -1205,11 +1200,10 @@ export default function AdminProductEdit() {
               <button
                 type="button"
                 onClick={() => setShowAdvancedTabs(!showAdvancedTabs)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 ${
-                  showAdvancedTabs || ADVANCED_TABS.some((t) => t.id === activeTab)
-                    ? "bg-stone-800 text-white border-stone-800"
-                    : "bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200"
-                }`}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 ${showAdvancedTabs || ADVANCED_TABS.some((t) => t.id === activeTab)
+                  ? "bg-stone-800 text-white border-stone-800"
+                  : "bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200"
+                  }`}
               >
                 <span>⚙️</span>
                 <span>{showAdvancedTabs ? "Hide Optional" : "Advanced Settings"}</span>
@@ -1232,11 +1226,10 @@ export default function AdminProductEdit() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id as TabId)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition shrink-0 flex items-center gap-1.5 ${
-                      isActive
-                        ? "bg-[#064E3B] text-[#FAF8F1] font-bold shadow-2xs"
-                        : "text-stone-600 hover:bg-white hover:text-stone-900 border border-transparent hover:border-stone-200"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition shrink-0 flex items-center gap-1.5 ${isActive
+                      ? "bg-[#064E3B] text-[#FAF8F1] font-bold shadow-2xs"
+                      : "text-stone-600 hover:bg-white hover:text-stone-900 border border-transparent hover:border-stone-200"
+                      }`}
                   >
                     <span>{tab.icon}</span>
                     <span>{tab.label}</span>
@@ -1251,11 +1244,10 @@ export default function AdminProductEdit() {
       {/* Toast Alert */}
       {toastMessage && (
         <div
-          className={`flex items-center justify-between gap-3 rounded-2xl p-4 shadow-sm border animate-in fade-in slide-in-from-top-2 duration-200 ${
-            toastMessage.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
-          }`}
+          className={`flex items-center justify-between gap-3 rounded-2xl p-4 shadow-sm border animate-in fade-in slide-in-from-top-2 duration-200 ${toastMessage.type === "success"
+            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : "border-rose-200 bg-rose-50 text-rose-800"
+            }`}
         >
           <div className="flex items-center gap-2.5 text-xs font-semibold">
             {toastMessage.type === "success" ? <CheckIcon size={16} /> : <AlertTriangleIcon size={16} />}
@@ -1297,11 +1289,10 @@ export default function AdminProductEdit() {
                   value={formData.name}
                   onChange={(e) => handleInputChange("name", e.target.value)}
                   placeholder="e.g. Pure Cotton Floral Hand-Block Nighty"
-                  className={`mt-1.5 w-full rounded-xl border px-4 py-3 text-sm sm:text-base transition focus:outline-none focus:ring-2 ${
-                    fieldErrors.name
-                      ? "border-rose-500 focus:ring-rose-200"
-                      : "border-stone-200 focus:border-[#064E3B] focus:ring-[#064E3B]/20"
-                  }`}
+                  className={`mt-1.5 w-full rounded-xl border px-4 py-3 text-sm sm:text-base transition focus:outline-none focus:ring-2 ${fieldErrors.name
+                    ? "border-rose-500 focus:ring-rose-200"
+                    : "border-stone-200 focus:border-[#064E3B] focus:ring-[#064E3B]/20"
+                    }`}
                 />
                 {fieldErrors.name && <p className="mt-1 text-xs text-rose-500">{fieldErrors.name}</p>}
               </div>
@@ -1558,28 +1549,25 @@ export default function AdminProductEdit() {
                   Upload dress photos. First image acts as the primary catalog cover card. (Photos are optional)
                 </p>
               </div>
-              <span className={`text-xs font-bold px-3 py-1 rounded-full self-start ${
-                allImagesList.length > 0
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                  : "bg-stone-100 text-stone-700 border border-stone-300"
-              }`}>
+              <span className={`text-xs font-bold px-3 py-1 rounded-full self-start ${allImagesList.length > 0
+                ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                : "bg-stone-100 text-stone-700 border border-stone-300"
+                }`}>
                 {allImagesList.length} {allImagesList.length === 1 ? "Photo" : "Photos"} Attached
               </span>
             </div>
 
             {/* Photos Status Banner */}
             <div
-              className={`mb-6 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                allImagesList.length === 0
-                  ? "bg-stone-50/90 border-stone-200 text-stone-700"
-                  : "bg-emerald-50/90 border-emerald-300 text-emerald-900"
-              }`}
+              className={`mb-6 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${allImagesList.length === 0
+                ? "bg-stone-50/90 border-stone-200 text-stone-700"
+                : "bg-emerald-50/90 border-emerald-300 text-emerald-900"
+                }`}
             >
               <div className="flex items-center gap-3">
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 ${
-                    allImagesList.length === 0 ? "bg-stone-200 text-stone-600" : "bg-emerald-200 text-emerald-900"
-                  }`}
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 ${allImagesList.length === 0 ? "bg-stone-200 text-stone-600" : "bg-emerald-200 text-emerald-900"
+                    }`}
                 >
                   {allImagesList.length === 0 ? "📷" : "✅"}
                 </div>
@@ -1610,11 +1598,10 @@ export default function AdminProductEdit() {
                 e.stopPropagation();
               }}
               onDrop={handleFileDrop}
-              className={`border-2 border-dashed rounded-3xl p-8 text-center transition ${
-                isUploading
-                  ? "border-[#064E3B] bg-emerald-50/50 cursor-wait"
-                  : "border-stone-300 hover:border-[#064E3B] cursor-pointer bg-stone-50/50 hover:bg-emerald-50/20 group"
-              }`}
+              className={`border-2 border-dashed rounded-3xl p-8 text-center transition ${isUploading
+                ? "border-[#064E3B] bg-emerald-50/50 cursor-wait"
+                : "border-stone-300 hover:border-[#064E3B] cursor-pointer bg-stone-50/50 hover:bg-emerald-50/20 group"
+                }`}
             >
               <input
                 ref={fileInputRef}
@@ -1692,9 +1679,8 @@ export default function AdminProductEdit() {
                     return (
                       <div
                         key={idx}
-                        className={`group relative rounded-2xl border overflow-hidden bg-stone-100 transition shadow-2xs ${
-                          isCover ? "border-[#064E3B] ring-2 ring-[#064E3B]/30" : "border-stone-200"
-                        }`}
+                        className={`group relative rounded-2xl border overflow-hidden bg-stone-100 transition shadow-2xs ${isCover ? "border-[#064E3B] ring-2 ring-[#064E3B]/30" : "border-stone-200"
+                          }`}
                       >
                         <div className="aspect-3/4 overflow-hidden bg-stone-200">
                           <img
@@ -2387,11 +2373,10 @@ export default function AdminProductEdit() {
                         key={sz}
                         type="button"
                         onClick={() => toggleSize(sz)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border flex items-center gap-1.5 ${
-                          isAdded
-                            ? "bg-[#064E3B] text-[#FAF8F1] border-[#064E3B] shadow-xs"
-                            : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
-                        }`}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border flex items-center gap-1.5 ${isAdded
+                          ? "bg-[#064E3B] text-[#FAF8F1] border-[#064E3B] shadow-xs"
+                          : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                          }`}
                       >
                         <span>{sz}</span>
                         <span className="text-[10px]">{isAdded ? "✓" : "+"}</span>
@@ -2676,33 +2661,30 @@ export default function AdminProductEdit() {
                   <button
                     type="button"
                     onClick={() => setStockAction("SET")}
-                    className={`py-2 rounded-xl font-bold transition border ${
-                      stockAction === "SET"
-                        ? "bg-[#064E3B] text-white border-[#064E3B]"
-                        : "bg-stone-50 text-stone-700 border-stone-200"
-                    }`}
+                    className={`py-2 rounded-xl font-bold transition border ${stockAction === "SET"
+                      ? "bg-[#064E3B] text-white border-[#064E3B]"
+                      : "bg-stone-50 text-stone-700 border-stone-200"
+                      }`}
                   >
                     SET EXACT
                   </button>
                   <button
                     type="button"
                     onClick={() => setStockAction("ADD")}
-                    className={`py-2 rounded-xl font-bold transition border ${
-                      stockAction === "ADD"
-                        ? "bg-emerald-700 text-white border-emerald-700"
-                        : "bg-stone-50 text-stone-700 border-stone-200"
-                    }`}
+                    className={`py-2 rounded-xl font-bold transition border ${stockAction === "ADD"
+                      ? "bg-emerald-700 text-white border-emerald-700"
+                      : "bg-stone-50 text-stone-700 border-stone-200"
+                      }`}
                   >
                     + ADD
                   </button>
                   <button
                     type="button"
                     onClick={() => setStockAction("REMOVE")}
-                    className={`py-2 rounded-xl font-bold transition border ${
-                      stockAction === "REMOVE"
-                        ? "bg-rose-700 text-white border-rose-700"
-                        : "bg-stone-50 text-stone-700 border-stone-200"
-                    }`}
+                    className={`py-2 rounded-xl font-bold transition border ${stockAction === "REMOVE"
+                      ? "bg-rose-700 text-white border-rose-700"
+                      : "bg-stone-50 text-stone-700 border-stone-200"
+                      }`}
                   >
                     - REMOVE
                   </button>
@@ -2730,8 +2712,8 @@ export default function AdminProductEdit() {
                     {stockAction === "SET"
                       ? Number(stockActionQty)
                       : stockAction === "ADD"
-                      ? formData.stock + Number(stockActionQty)
-                      : Math.max(0, formData.stock - Number(stockActionQty))} units
+                        ? formData.stock + Number(stockActionQty)
+                        : Math.max(0, formData.stock - Number(stockActionQty))} units
                   </strong>
                 </p>
               </div>

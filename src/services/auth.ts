@@ -4,7 +4,7 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: "Super Admin" | "Store Manager" | "Inventory Admin";
+  role: "Super Admin" | "Store Manager" | "Inventory Admin" | "Storekeeper";
   avatar: string;
   twoFactorEnabled: boolean;
   token?: string;
@@ -35,6 +35,14 @@ const DEMO_ADMINS: AdminUser[] = [
     avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face",
     twoFactorEnabled: false,
   },
+  {
+    id: "adm-4",
+    name: "Karthik (Storekeeper)",
+    email: "storekeeper@nithicollection.com",
+    role: "Storekeeper",
+    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face",
+    twoFactorEnabled: false,
+  },
 ];
 
 const AUTH_STORAGE_KEY = "nithi_admin_session_auth_v1";
@@ -54,7 +62,8 @@ function isValidAdminJwtToken(token: string): boolean {
     if (
       payload.role !== "Super Admin" &&
       payload.role !== "Store Manager" &&
-      payload.role !== "Inventory Admin"
+      payload.role !== "Inventory Admin" &&
+      payload.role !== "Storekeeper"
     ) {
       return false;
     }

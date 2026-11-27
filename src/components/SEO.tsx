@@ -27,7 +27,11 @@ export default function SEO({
   ogType = "website",
   structuredData,
 }: SEOProps) {
-  const fullTitle = title ? `${title} | Nithi Collections` : DEFAULT_TITLE;
+  const fullTitle = title
+    ? /nithi collections/i.test(title)
+      ? title
+      : `${title} | Nithi Collections`
+    : DEFAULT_TITLE;
   const currentUrl = canonical
     ? `${SITE_URL}${canonical.startsWith("/") ? canonical : `/${canonical}`}`
     : typeof window !== "undefined"

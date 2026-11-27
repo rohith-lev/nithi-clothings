@@ -46,6 +46,15 @@ export default function ProductCard({ product }: Props) {
   const sizeStock = activeSizeOpt ? Number(activeSizeOpt.stock) : Number(product.stock || 0);
   const isOutOfStock = (product && product.status === "OUT OF STOCK") || (sizeStock <= 0 && (product.stock || 0) <= 0);
 
+  const soldCount = Math.max(0, Number(product.soldQuantity || 0));
+  const boughtLabel =
+    soldCount >= 1000
+      ? `${(soldCount / 1000).toFixed(1).replace(/\.0$/, "")}k+ bought`
+      : soldCount > 0
+      ? `${soldCount}+ bought`
+      : "";
+  const ratingVal = Math.min(5, Math.max(0, Number(product.rating ?? 4.8)));
+
   // Check if product is special ₹350 offer where Add to Cart should be omitted in favor of View Details
   const is350Offer =
     effectiveFinalPrice === 350 ||
@@ -217,35 +226,51 @@ export default function ProductCard({ product }: Props) {
                 {product.name}
               </h3>
             </Link>
+            {boughtLabel && (
+              <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-[#5C635E]">
+                {boughtLabel}
+              </p>
+            )}
           </div>
 
-          {/* Bottom Row: Price on the LEFT, Add to Cart on the RIGHT */}
-          <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 mt-auto">
-            {/* Price on Left */}
+          {/* Bottom Row: On mobile, Price + Star Rating on one line & full-width button below; on desktop, Price + Star Rating on LEFT, Add to Cart on RIGHT */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-1.5 pt-1.5 border-t border-slate-100 mt-auto">
+            {/* Price & Inline Star Rating */}
             <Link to={`/product/${product.id}`} className="flex flex-col cursor-pointer min-w-0">
-              <div className="flex items-baseline gap-1">
-                <span className="font-price text-xs sm:text-[14px] font-bold text-[#064E3B] tracking-[-0.02em]">
-                  ₹{effectiveFinalPrice.toLocaleString("en-IN")}
-                </span>
-                {basePrice > effectiveFinalPrice && (
-                  <span className="font-price text-[10px] font-normal text-slate-400 line-through">
-                    ₹{basePrice.toLocaleString("en-IN")}
+              <div className="flex items-center justify-between sm:justify-start gap-1.5 flex-nowrap">
+                <div className="flex items-baseline gap-1 min-w-0">
+                  <span className="font-price text-xs sm:text-[14px] font-bold text-[#064E3B] tracking-[-0.02em] whitespace-nowrap">
+                    ₹{effectiveFinalPrice.toLocaleString("en-IN")}
                   </span>
-                )}
+                  {basePrice > effectiveFinalPrice && (
+                    <span className="font-price text-[10px] font-normal text-slate-400 line-through whitespace-nowrap">
+                      ₹{basePrice.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                </div>
+                <span
+                  className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold text-[#C9A227] shrink-0 whitespace-nowrap bg-[#FAF8F1] sm:bg-transparent px-1.5 py-0.5 sm:p-0 rounded-md border border-[#E8E2D5]/70 sm:border-0"
+                  aria-label={`Rated ${ratingVal.toFixed(1)} out of 5`}
+                >
+                  <svg className="w-3 h-3 fill-[#C9A227]" viewBox="0 0 20 20">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.957a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.368 2.448a1 1 0 00-.364 1.118l1.287 3.957c.3.921-.755 1.688-1.54 1.118l-3.368-2.448a1 1 0 00-1.175 0l-3.368 2.448c-.784.57-1.838-.197-1.539-1.118l1.287-3.957a1 1 0 00-.364-1.118L2.063 9.384c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69l1.286-3.957z" />
+                  </svg>
+                  <span className="text-[#171A18]">{ratingVal.toFixed(1)}</span>
+                </span>
               </div>
               {product.stock > 0 && product.stock <= 5 && (
-                <span className="font-body text-[8px] font-medium text-amber-700">
+                <span className="font-body text-[8px] font-medium text-amber-700 mt-0.5">
                   Only {product.stock} left
                 </span>
               )}
             </Link>
 
-            {/* Add to Cart Button on Right (View Details for ₹350 offer) */}
-            <div className="shrink-0">
+            {/* Add to Cart Button (Full-width on mobile, Right-aligned on desktop) */}
+            <div className="w-full sm:w-auto shrink-0">
               {is350Offer ? (
                 <Link
                   to={`/product/${product.id}`}
-                  className="py-1 px-2.5 rounded-lg border border-[#064E3B] text-[#064E3B] hover:bg-emerald-50 font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-colors inline-flex items-center justify-center cursor-pointer"
+                  className="w-full sm:w-auto py-1.5 sm:py-1 px-2.5 rounded-lg border border-[#064E3B] text-[#064E3B] hover:bg-emerald-50 font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-colors inline-flex items-center justify-center cursor-pointer"
                 >
                   View Details
                 </Link>
@@ -254,7 +279,7 @@ export default function ProductCard({ product }: Props) {
                   type="button"
                   onClick={handleAddToCart}
                   disabled={isOutOfStock}
-                  className="py-1 px-2.5 sm:px-3 rounded-lg bg-[#064E3B] hover:bg-[#0B3D2E] text-white font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs hover:shadow-xs cursor-pointer flex items-center justify-center gap-1"
+                  className="w-full sm:w-auto py-1.5 sm:py-1 px-2.5 sm:px-3 rounded-lg bg-[#064E3B] hover:bg-[#0B3D2E] text-white font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs hover:shadow-xs cursor-pointer flex items-center justify-center gap-1"
                 >
                   <span>🛒</span>
                   <span>{isOutOfStock ? "Out of Stock" : "Add to Cart"}</span>

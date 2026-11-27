@@ -220,27 +220,24 @@ export async function POST(request: NextRequest) {
 
       const product = await Product.findOne({ id: rawProductId });
 
-      // Determine authentic server price
-      let authenticUnitPrice = 0;
-      let authenticMrp = 0;
-
-      if (product) {
-        // Check if size option price is available
-        const sizeOption = Array.isArray(product.sizeOptions)
-          ? product.sizeOptions.find((so: any) => so.size && so.size.toLowerCase() === selectedSize.toLowerCase())
-          : null;
-
-        const basePrice = sizeOption?.price ? Number(sizeOption.price) : Number(product.price || 0);
-        const disc = Number(product.discount || 0);
-        authenticUnitPrice = disc > 0
-          ? Math.max(0, Math.round(basePrice * (1 - disc / 100)))
-          : basePrice;
-        authenticMrp = sizeOption?.mrp ? Number(sizeOption.mrp) : Number(product.mrp || basePrice);
-      } else {
-        // Fallback safely to verified numeric item price if product uncataloged
-        authenticUnitPrice = Math.max(0, Math.min(50000, Number(item.price) || 500));
-        authenticMrp = authenticUnitPrice;
+      if (!product) {
+        return NextResponse.json(
+          { success: false, error: `Product "${rawProductId}" was not found in our catalog.` },
+          { status: 400 }
+        );
       }
+
+      // Check if size option price is available
+      const sizeOption = Array.isArray(product.sizeOptions)
+        ? product.sizeOptions.find((so: any) => so.size && so.size.toLowerCase() === selectedSize.toLowerCase())
+        : null;
+
+      const basePrice = sizeOption?.price ? Number(sizeOption.price) : Number(product.price || 0);
+      const disc = Number(product.discount || 0);
+      const authenticUnitPrice = disc > 0
+        ? Math.max(0, Math.round(basePrice * (1 - disc / 100)))
+        : basePrice;
+      const authenticMrp = sizeOption?.mrp ? Number(sizeOption.mrp) : Number(product.mrp || basePrice);
 
       const itemSubtotal = authenticUnitPrice * quantity;
       serverCalculatedSubtotal += itemSubtotal;
@@ -327,8 +324,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Server-side calculation: Free Shipping across all orders
-    const shippingFee = 0;
+    // Delivery / Shipping Fee: Free (0) by default or manual entry up to ₹5,000
+    const shippingFee = Math.max(0, Math.min(5000, Math.round(Number(body.shippingFee || 0))));
 
     // Server-Side Coupon / Promo Validation: Never trust raw client-supplied discount values
     let serverCalculatedDiscount = 0;
@@ -391,7 +388,7 @@ export async function POST(request: NextRequest) {
       shippingPincode: shippingPincode || "",
       items: validatedItems,
       subtotal: serverCalculatedSubtotal,
-      shippingFee: 0,
+      shippingFee,
       discount: requestedDiscount,
       tax,
       cgst,
@@ -427,7 +424,6 @@ export async function POST(request: NextRequest) {
       });
       if (existingCust) {
         existingCust.totalOrders = (existingCust.totalOrders || 0) + 1;
-        existingCust.totalSpent = (existingCust.totalSpent || 0) + finalServerTotal;
         if (customerName) existingCust.name = customerName;
         if (customerEmail) existingCust.email = customerEmail;
         if (body.customer?.addressLine) existingCust.addressLine = sanitizeString(body.customer.addressLine, 200);
@@ -450,7 +446,7 @@ export async function POST(request: NextRequest) {
           state: shippingState || "Tamil Nadu",
           pincode: shippingPincode || "",
           totalOrders: 1,
-          totalSpent: finalServerTotal,
+          totalSpent: 0,
         }).save();
       }
     } catch (custErr) {

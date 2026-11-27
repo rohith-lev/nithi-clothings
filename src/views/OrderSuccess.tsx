@@ -1,4 +1,19 @@
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+
+interface StoredOrderSummary {
+  orderId: string;
+  total: number;
+  shipping: number;
+  method: string;
+  advance: number;
+  balance: number;
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  shippingAddress?: string;
+  shippingState?: string;
+}
 
 export default function OrderSuccess() {
   const [params] = useSearchParams();
@@ -7,7 +22,62 @@ export default function OrderSuccess() {
   const method = params.get("method") || "online";
   const advance = params.get("advance") || "";
   const balance = params.get("balance") || "";
-  const isCOD = method?.toLowerCase() === "cod";
+  const shipping = Number(params.get("shipping") || "0");
+
+  const [storedSummary, setStoredSummary] = useState<StoredOrderSummary | null>(null);
+  const [liveOrder, setLiveOrder] = useState<{
+    total?: number;
+    shippingFee?: number;
+    codAdvanceAmount?: number;
+    balanceOnDelivery?: number;
+    shippingAddress?: string;
+    shippingState?: string;
+    paymentMethod?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("nithi_last_order_summary");
+      if (raw) {
+        const parsed = JSON.parse(raw) as StoredOrderSummary;
+        if (parsed && parsed.orderId === orderId) {
+          setStoredSummary(parsed);
+        }
+      }
+    } catch {}
+
+    if (orderId && orderId !== "NC00000001") {
+      fetch(`/api/orders/track?id=${encodeURIComponent(orderId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json?.success && json.data) {
+            setLiveOrder(json.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [orderId]);
+
+  const effectiveMethod = liveOrder?.paymentMethod || storedSummary?.method || method;
+  const isCOD = effectiveMethod?.toLowerCase() === "cod";
+  const totalNum = Number(liveOrder?.total ?? storedSummary?.total ?? total) || 0;
+  const shippingNum = Number(liveOrder?.shippingFee ?? storedSummary?.shipping ?? shipping) || 0;
+  const advanceNum = Number(
+    liveOrder?.codAdvanceAmount ?? (advance !== "" ? advance : storedSummary?.advance ?? 0)
+  ) || 0;
+  const paidAmount = isCOD ? advanceNum : totalNum;
+  const pendingBalance = isCOD
+    ? Number(
+        liveOrder?.balanceOnDelivery ??
+          (balance !== "" ? balance : storedSummary?.balance ?? Math.max(0, totalNum - advanceNum))
+      )
+    : 0;
+  const deliveryAddress = storedSummary?.shippingAddress || liveOrder?.shippingAddress || "";
+  const deliveryState = storedSummary?.shippingState || liveOrder?.shippingState || "Tamil Nadu";
+  const isTNOrSouth = ["tamil nadu", "kerala", "karnataka", "andhra pradesh", "telangana"].includes(
+    deliveryState.toLowerCase()
+  );
+  const deliveryEta = isTNOrSouth ? "2–3 business days after dispatch" : "3–5 business days after dispatch";
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-4 py-12 font-body bg-[#FDFBF7]">
@@ -37,47 +107,56 @@ export default function OrderSuccess() {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-xs text-slate-500 uppercase tracking-wider">Total Amount (incl. 5% GST)</span>
-            <span className="text-base font-bold text-[#0F172A]">₹{Number(total).toLocaleString("en-IN")}</span>
+            <span className="text-base font-bold text-[#0F172A]">₹{totalNum.toLocaleString("en-IN")}</span>
           </div>
           <div className="bg-[#FAF8F1] rounded-xl p-3 border border-[#E8E2D5] space-y-1.5 text-xs text-[#5C635E]">
             <div className="flex justify-between">
               <span>CGST (2.5%)</span>
-              <span className="font-semibold text-stone-800">₹{Math.round((Number(total) / 1.05) * 0.025).toLocaleString("en-IN")}</span>
+              <span className="font-semibold text-stone-800">₹{Math.round((totalNum / 1.05) * 0.025).toLocaleString("en-IN")}</span>
             </div>
             <div className="flex justify-between">
               <span>SGST (2.5%)</span>
-              <span className="font-semibold text-stone-800">₹{Math.round((Number(total) / 1.05) * 0.025).toLocaleString("en-IN")}</span>
+              <span className="font-semibold text-stone-800">₹{Math.round((totalNum / 1.05) * 0.025).toLocaleString("en-IN")}</span>
             </div>
             <div className="flex justify-between">
-              <span>Courier Delivery</span>
-              <span className="font-bold text-[#064E3B]">ST Courier (FREE)</span>
+              <span>Delivery Charge</span>
+              <span className="font-bold text-[#064E3B]">
+                {shippingNum > 0 ? `₹${shippingNum.toLocaleString("en-IN")}` : "ST Courier (FREE)"}
+              </span>
             </div>
           </div>
-          {isCOD && advance && Number(advance) > 0 && (
-            <>
-              <div className="flex justify-between items-center text-[#064E3B] font-semibold">
-                <span className="text-xs uppercase tracking-wider">Advance Paid (Razorpay)</span>
-                <span className="text-sm font-bold">✓ ₹{Number(advance).toLocaleString("en-IN")}</span>
-              </div>
-              <div className="flex justify-between items-center text-amber-900 font-semibold">
-                <span className="text-xs uppercase tracking-wider">Balance on Delivery (COD)</span>
-                <span className="text-sm font-bold">₹{Number(balance).toLocaleString("en-IN")}</span>
-              </div>
-            </>
-          )}
+
+          <div className="rounded-xl border border-[#E8E2D5] bg-[#FAF8F1]/70 p-3.5 space-y-2">
+            <div className="flex justify-between items-center text-[#064E3B] font-semibold">
+              <span className="text-xs uppercase tracking-wider">Paid / Advance Amount</span>
+              <span className="text-sm font-bold">✓ ₹{paidAmount.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between items-center font-semibold">
+              <span className="text-xs uppercase tracking-wider text-amber-900">Pending / Remaining Balance</span>
+              <span className={`text-sm font-bold ${pendingBalance > 0 ? "text-amber-800" : "text-[#064E3B]"}`}>
+                {pendingBalance > 0
+                  ? `₹${pendingBalance.toLocaleString("en-IN")} (Pending / COD)`
+                  : "₹0 (Paid in Full)"}
+              </span>
+            </div>
+          </div>
           <div className="flex justify-between items-center">
             <span className="text-xs text-slate-500 uppercase tracking-wider">Payment Method</span>
             <span className="text-xs font-semibold text-[#0F172A] px-2.5 py-0.5 rounded-full bg-slate-100">
               {isCOD
-                ? advance && Number(advance) > 0
-                  ? `COD (₹${advance} Advance Paid via Razorpay)`
+                ? paidAmount > 0
+                  ? `COD (₹${paidAmount.toLocaleString("en-IN")} Advance Paid)`
                   : "Cash on Delivery"
                 : "Online Prepaid (Razorpay UPI/Cards)"}
             </span>
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-xs text-slate-500 uppercase tracking-wider">Estimated Dispatch</span>
-            <span className="text-xs font-semibold text-emerald-700">2–4 business days</span>
+            <span className="text-xs text-slate-500 uppercase tracking-wider">Expected Dispatch</span>
+            <span className="text-xs font-semibold text-emerald-700">Within 24–48 hours</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-xs text-slate-500 uppercase tracking-wider">Estimated Delivery</span>
+            <span className="text-xs font-semibold text-emerald-700">{deliveryEta}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-xs text-slate-500 uppercase tracking-wider">Order Status</span>
@@ -85,6 +164,19 @@ export default function OrderSuccess() {
               Confirmed & Packing
             </span>
           </div>
+          {deliveryAddress && (
+            <div className="pt-2.5 border-t border-[#E2E8F0] space-y-1">
+              <span className="text-[11px] text-slate-500 uppercase tracking-wider font-semibold block">
+                Confirmed Delivery Address
+              </span>
+              {storedSummary?.customerName && (
+                <p className="text-xs font-bold text-[#0F172A]">
+                  {storedSummary.customerName} {storedSummary.customerPhone ? `· ${storedSummary.customerPhone}` : ""}
+                </p>
+              )}
+              <p className="text-xs text-slate-600 leading-relaxed">{deliveryAddress}</p>
+            </div>
+          )}
         </div>
 
         {isCOD && (
@@ -93,8 +185,8 @@ export default function OrderSuccess() {
               <span>✦</span> Cash on Delivery Confirmation
             </p>
             <p className="text-slate-600 leading-relaxed">
-              {advance && Number(advance) > 0
-                ? `Your ₹${Number(advance).toLocaleString("en-IN")} advance booking payment has been verified via Razorpay. The remaining balance of ₹${Number(balance).toLocaleString("en-IN")} is payable in cash upon parcel delivery to your doorstep.`
+              {paidAmount > 0
+                ? `Your ₹${paidAmount.toLocaleString("en-IN")} advance booking payment has been recorded. The remaining balance of ₹${pendingBalance.toLocaleString("en-IN")} is payable upon parcel delivery.`
                 : "Your COD order has been confirmed. The full amount is payable in cash upon parcel delivery."}
             </p>
           </div>

@@ -36,16 +36,32 @@ export async function GET(request: NextRequest) {
 
     const lowStockItems = products
       .filter((p: any) => (p.stock || 0) <= 10)
-      .slice(0, 5)
+      .slice(0, 8)
       .map((p: any) => ({
         id: p.id || (p._id ? String(p._id) : p.sku || ""),
         name: p.name,
         sku: p.sku || p.code,
         category: p.category,
         stock: p.stock || 0,
+        soldQuantity: p.soldQuantity || 0,
+        sizeOptions: Array.isArray(p.sizeOptions) ? p.sizeOptions : [],
         threshold: 10,
         image: p.coverImage || (p.images && p.images[0]) || "",
       }));
+
+    // Location Breakdown by State / Region
+    const locationMap: Record<string, { location: string; count: number; totalAmount: number }> = {};
+    for (const o of orders) {
+      const state = String((o as any).shippingState || "Tamil Nadu").trim() || "Tamil Nadu";
+      if (!locationMap[state]) {
+        locationMap[state] = { location: state, count: 0, totalAmount: 0 };
+      }
+      locationMap[state].count += 1;
+      locationMap[state].totalAmount += Number((o as any).total || 0);
+    }
+    const locationBreakdown = Object.values(locationMap)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
 
     const topSelling = products
       .filter((p: any) => p.isBestSeller || (p.reviews && p.reviews > 50))
@@ -84,6 +100,7 @@ export async function GET(request: NextRequest) {
         lowStockItems,
         recentOrders,
         topSelling,
+        locationBreakdown,
       },
     });
   } catch (error) {

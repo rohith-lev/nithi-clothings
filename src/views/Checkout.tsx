@@ -6,6 +6,9 @@ import { useCustomerAuth } from "../services/customerAuth";
 
 type Step = 1 | 2 | 3;
 
+// Temporarily pause Razorpay gateway during website testing (set to false to re-enable)
+const RAZORPAY_PAUSED = true;
+
 const indianStates = [
   "Tamil Nadu", "Andhra Pradesh", "Telangana", "Kerala", "Karnataka",
   "Maharashtra", "Delhi", "Gujarat", "Rajasthan", "West Bengal",
@@ -30,12 +33,15 @@ export default function Checkout() {
   const navigate = useNavigate();
   const { customer, isLoggedIn, updateProfile, login } = useCustomerAuth();
   const [step, setStep] = useState<Step>(1);
-  const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
+  const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">(RAZORPAY_PAUSED ? "cod" : "online");
+  const [deliveryMode, setDeliveryMode] = useState<"free" | "manual">("free");
+  const [manualDeliveryCharge, setManualDeliveryCharge] = useState<string>("0");
   const [processing, setProcessing] = useState(false);
 
   // Quick In-Checkout Sign In for Express Buy Now
   const [showCheckoutSignIn, setShowCheckoutSignIn] = useState(false);
   const [checkoutAuthInput, setCheckoutAuthInput] = useState("");
+  const [checkoutAuthPassword, setCheckoutAuthPassword] = useState("");
   const [checkoutAuthName, setCheckoutAuthName] = useState("");
   const [checkoutAuthError, setCheckoutAuthError] = useState<string | null>(null);
   const [isSubmittingCheckoutAuth, setIsSubmittingCheckoutAuth] = useState(false);
@@ -59,7 +65,7 @@ export default function Checkout() {
     if (!checkoutAuthInput.trim()) return;
     setIsSubmittingCheckoutAuth(true);
     setCheckoutAuthError(null);
-    const res = await login(checkoutAuthInput, checkoutAuthName);
+    const res = await login(checkoutAuthInput, checkoutAuthPassword, checkoutAuthName);
     setIsSubmittingCheckoutAuth(false);
     if (res.success && res.customer) {
       setShowCheckoutSignIn(false);
@@ -99,6 +105,14 @@ export default function Checkout() {
     codAdvanceBreakdown,
     balanceOnDelivery,
   } = pricing;
+
+  const effectiveShippingCharge =
+    deliveryMode === "manual"
+      ? Math.max(0, Math.min(5000, Math.round(Number(manualDeliveryCharge) || 0)))
+      : shippingCharge;
+  const effectiveGrandTotal = grandTotal + effectiveShippingCharge;
+  const effectiveBalanceOnDelivery =
+    paymentMethod === "cod" ? Math.max(0, effectiveGrandTotal - codAdvanceAmount) : 0;
 
   const update = (field: keyof CustomerInfo) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setInfo((prev) => ({ ...prev, [field]: e.target.value }));
@@ -204,12 +218,12 @@ export default function Checkout() {
       tax: totalTaxAmount,
       cgst: cgstAmount,
       sgst: sgstAmount,
-      shippingFee: 0,
-      total: grandTotal,
+      shippingFee: effectiveShippingCharge,
+      total: effectiveGrandTotal,
       paymentMethod: paymentMethodType,
       paymentStatus: paymentStatusType,
       codAdvanceAmount: paymentMethodType === "COD" ? codAdvanceAmount : 0,
-      balanceOnDelivery: paymentMethodType === "COD" ? balanceOnDelivery : 0,
+      balanceOnDelivery: paymentMethodType === "COD" ? effectiveBalanceOnDelivery : 0,
       paymentReference,
       razorpay_order_id: razorpayOrderId,
       razorpay_signature: razorpaySignature,
@@ -245,10 +259,16 @@ export default function Checkout() {
     setProcessing(true);
 
     try {
-      const isCodWithAdvance = paymentMethod === "cod" && codAdvanceAmount > 0;
+      const isCodWithAdvance = !RAZORPAY_PAUSED && paymentMethod === "cod" && codAdvanceAmount > 0;
       const isOnlinePayment = paymentMethod === "online";
 
-      if (isOnlinePayment || isCodWithAdvance) {
+      if (RAZORPAY_PAUSED && isOnlinePayment) {
+        alert("Online payment (Razorpay) is currently paused for testing. Please select Cash on Delivery (COD).");
+        setProcessing(false);
+        return;
+      }
+
+      if (!RAZORPAY_PAUSED && (isOnlinePayment || isCodWithAdvance)) {
         // 1. Load Razorpay Checkout Script
         const isLoaded = await loadRazorpayScript();
         if (!isLoaded) {
@@ -257,9 +277,9 @@ export default function Checkout() {
           return;
         }
 
-        const payableAmount = isCodWithAdvance ? codAdvanceAmount : grandTotal;
+        const payableAmount = isCodWithAdvance ? codAdvanceAmount : effectiveGrandTotal;
         const paymentDescription = isCodWithAdvance
-          ? `COD Advance Booking (₹${codAdvanceAmount} Advance, ₹${balanceOnDelivery} Balance on Delivery)`
+          ? `COD Advance Booking (₹${codAdvanceAmount} Advance, ₹${effectiveBalanceOnDelivery} Balance on Delivery)`
           : "Nithi Collections - Full Order Prepaid";
 
         // 2. Create Razorpay Order on Backend
@@ -359,9 +379,28 @@ export default function Checkout() {
                 response.razorpay_signature
               );
 
+              try {
+                sessionStorage.setItem(
+                  "nithi_last_order_summary",
+                  JSON.stringify({
+                    orderId: finalOrderId,
+                    total: effectiveGrandTotal,
+                    shipping: effectiveShippingCharge,
+                    method: isCodWithAdvance ? "cod" : "online",
+                    advance: isCodWithAdvance ? codAdvanceAmount : effectiveGrandTotal,
+                    balance: isCodWithAdvance ? effectiveBalanceOnDelivery : 0,
+                    customerName: info.fullName,
+                    customerPhone: info.mobile,
+                    customerEmail: info.email,
+                    shippingAddress: [info.addressLine, info.areaLocality, info.city, `${info.state} - ${info.pincode}`].filter(Boolean).join(", "),
+                    shippingState: info.state,
+                  })
+                );
+              } catch {}
+
               dispatch({ type: "CLEAR_CART" });
               navigate(
-                `/order-success?orderId=${finalOrderId}&total=${grandTotal}&method=${isCodWithAdvance ? "cod" : "online"}&advance=${isCodWithAdvance ? codAdvanceAmount : 0}&balance=${isCodWithAdvance ? balanceOnDelivery : 0}`
+                `/order-success?orderId=${finalOrderId}&total=${effectiveGrandTotal}&shipping=${effectiveShippingCharge}&method=${isCodWithAdvance ? "cod" : "online"}&advance=${isCodWithAdvance ? codAdvanceAmount : 0}&balance=${isCodWithAdvance ? effectiveBalanceOnDelivery : 0}`
               );
             } catch (err: any) {
               alert(`Error completing verified order: ${err.message}`);
@@ -377,10 +416,32 @@ export default function Checkout() {
         });
         razorpayInstance.open();
       } else {
-        // Direct Cash on Delivery Flow (if advance is 0)
-        const finalOrderId = await createOrderInBackend("COD", "Pending");
+        // Direct Cash on Delivery Flow (or Razorpay paused for testing)
+        const finalOrderId = await createOrderInBackend("COD", codAdvanceAmount > 0 && RAZORPAY_PAUSED ? "Advance Paid" : "Pending");
+        const advParam = codAdvanceAmount;
+        const balParam = Math.max(0, effectiveGrandTotal - advParam);
+        try {
+          sessionStorage.setItem(
+            "nithi_last_order_summary",
+            JSON.stringify({
+              orderId: finalOrderId,
+              total: effectiveGrandTotal,
+              shipping: effectiveShippingCharge,
+              method: "cod",
+              advance: advParam,
+              balance: balParam,
+              customerName: info.fullName,
+              customerPhone: info.mobile,
+              customerEmail: info.email,
+              shippingAddress: [info.addressLine, info.areaLocality, info.city, `${info.state} - ${info.pincode}`].filter(Boolean).join(", "),
+              shippingState: info.state,
+            })
+          );
+        } catch {}
         dispatch({ type: "CLEAR_CART" });
-        navigate(`/order-success?orderId=${finalOrderId}&total=${grandTotal}&method=cod`);
+        navigate(
+          `/order-success?orderId=${finalOrderId}&total=${effectiveGrandTotal}&shipping=${effectiveShippingCharge}&method=cod&advance=${advParam}&balance=${balParam}`
+        );
       }
     } catch (e: any) {
       alert(`Could not place order: ${e.message}`);
@@ -477,13 +538,21 @@ export default function Checkout() {
                           ⚠️ {checkoutAuthError}
                         </div>
                       )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
                           type="text"
                           required
                           value={checkoutAuthInput}
                           onChange={(e) => setCheckoutAuthInput(e.target.value)}
-                          placeholder="Mobile Number (e.g. 9840123456) or Email"
+                          placeholder="Mobile Number or Email"
+                          className="w-full px-3 py-2 bg-white border border-[#E8E2D5] rounded-lg text-xs focus:outline-none focus:border-[#064E3B]"
+                        />
+                        <input
+                          type="password"
+                          required
+                          value={checkoutAuthPassword}
+                          onChange={(e) => setCheckoutAuthPassword(e.target.value)}
+                          placeholder="Account Password"
                           className="w-full px-3 py-2 bg-white border border-[#E8E2D5] rounded-lg text-xs focus:outline-none focus:border-[#064E3B]"
                         />
                         <input
@@ -660,20 +729,71 @@ export default function Checkout() {
                 </div>
               )}
 
+              {/* Delivery Charge Options */}
+              <div className="bg-[#FAF8F1] border border-[#E8E2D5] rounded-sm p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold text-[#171A18]">Delivery Charge</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <label className={`flex items-center gap-2.5 p-3 border rounded-sm cursor-pointer bg-white ${deliveryMode === "free" ? "border-[#064E3B] ring-1 ring-[#064E3B]/30" : "border-[#E8E2D5]"}`}>
+                    <input
+                      type="radio"
+                      name="deliveryMode"
+                      checked={deliveryMode === "free"}
+                      onChange={() => setDeliveryMode("free")}
+                      className="accent-[#064E3B]"
+                    />
+                    <div>
+                      <span className="font-semibold text-[#064E3B] block">Free Delivery (₹0)</span>
+                      <span className="text-[11px] text-[#6A6D65]">Standard complimentary shipping</span>
+                    </div>
+                  </label>
+                  <label className={`flex items-center gap-2.5 p-3 border rounded-sm cursor-pointer bg-white ${deliveryMode === "manual" ? "border-[#064E3B] ring-1 ring-[#064E3B]/30" : "border-[#E8E2D5]"}`}>
+                    <input
+                      type="radio"
+                      name="deliveryMode"
+                      checked={deliveryMode === "manual"}
+                      onChange={() => setDeliveryMode("manual")}
+                      className="accent-[#064E3B]"
+                    />
+                    <div className="flex-1">
+                      <span className="font-semibold text-[#171A18] block">Manual Delivery Charge</span>
+                      {deliveryMode === "manual" ? (
+                        <input
+                          type="number"
+                          min={0}
+                          max={5000}
+                          value={manualDeliveryCharge}
+                          onChange={(e) => setManualDeliveryCharge(e.target.value)}
+                          placeholder="Enter ₹ amount"
+                          className="mt-1 w-full px-2.5 py-1 border border-[#E8E2D5] rounded text-xs focus:outline-none focus:border-[#064E3B]"
+                        />
+                      ) : (
+                        <span className="text-[11px] text-[#6A6D65]">Enter custom courier fee</span>
+                      )}
+                    </div>
+                  </label>
+                </div>
+              </div>
+
               <div>
                 <h3 className="text-sm font-semibold text-[#171A18] mb-3">Select Payment Method</h3>
                 <div className="space-y-3">
-                  <label className={`flex items-start gap-3 p-4 border rounded-sm cursor-pointer transition-colors ${paymentMethod === "online" ? "border-[#064E3B] bg-[#064E3B]/5 ring-1 ring-[#064E3B]/30" : "border-[#E8E2D5] hover:border-[#064E3B]/50"}`}>
+                  <label className={`flex items-start gap-3 p-4 border rounded-sm transition-colors ${RAZORPAY_PAUSED ? "opacity-60 bg-gray-50 cursor-not-allowed border-[#E8E2D5]" : paymentMethod === "online" ? "cursor-pointer border-[#064E3B] bg-[#064E3B]/5 ring-1 ring-[#064E3B]/30" : "cursor-pointer border-[#E8E2D5] hover:border-[#064E3B]/50"}`}>
                     <input
                       type="radio"
                       name="payment"
                       value="online"
                       checked={paymentMethod === "online"}
-                      onChange={() => setPaymentMethod("online")}
+                      disabled={RAZORPAY_PAUSED}
+                      onChange={() => !RAZORPAY_PAUSED && setPaymentMethod("online")}
                       className="mt-0.5 accent-[#064E3B]"
                     />
-                    <div>
-                      <p className="text-sm font-semibold text-[#171A18]">Online Payment (Instant & Extra Savings)</p>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#171A18]">Online Payment (Instant & Extra Savings)</p>
+                        {RAZORPAY_PAUSED && (
+                          <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Paused for Testing</span>
+                        )}
+                      </div>
                       <p className="text-xs text-[#6A6D65] mt-0.5">UPI, GPay, PhonePe, Cards, Net Banking, Wallets</p>
                       <div className="flex gap-2 mt-2 flex-wrap">
                         {["UPI / QR", "GPay / PhonePe", "Visa / Master", "RuPay", "NetBanking"].map((m) => (
@@ -811,22 +931,22 @@ export default function Checkout() {
                 <div className="flex justify-between text-[#4A4D45]">
                   <span>Delivery / Shipping</span>
                   <span className="text-[#064E3B] font-semibold">
-                    FREE (₹0)
+                    {effectiveShippingCharge > 0 ? `₹${effectiveShippingCharge.toLocaleString("en-IN")}` : "FREE (₹0)"}
                   </span>
                 </div>
                 <div className="flex justify-between font-bold text-[#171A18] text-base border-t border-[#E8E2D5] pt-2">
                   <span>Grand Total (incl. 5% Tax)</span>
-                  <span className="text-[#064E3B]">₹{grandTotal.toLocaleString("en-IN")}</span>
+                  <span className="text-[#064E3B]">₹{effectiveGrandTotal.toLocaleString("en-IN")}</span>
                 </div>
                 {paymentMethod === "cod" && codAdvanceAmount > 0 && (
                   <>
                     <div className="flex justify-between text-[#C9A227] font-semibold">
                       <span>Advance to Pay Now</span>
-                      <span>₹{codAdvanceAmount}</span>
+                      <span>₹{codAdvanceAmount.toLocaleString("en-IN")}</span>
                     </div>
-                    <div className="flex justify-between text-[#4A4D45]">
-                      <span>Balance on Delivery</span>
-                      <span>₹{balanceOnDelivery.toLocaleString("en-IN")}</span>
+                    <div className="flex justify-between text-[#171A18] font-semibold">
+                      <span>Balance on Delivery (COD)</span>
+                      <span>₹{effectiveBalanceOnDelivery.toLocaleString("en-IN")}</span>
                     </div>
                   </>
                 )}

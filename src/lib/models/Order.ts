@@ -54,6 +54,7 @@ const OrderSchema = new Schema(
       default: "Pending",
       index: true,
     },
+    milestoneSpendCounted: { type: Boolean, default: false },
     paymentReference: { type: String, default: "" },
     courierName: { type: String, default: "ST Courier" },
     trackingId: { type: String, default: "" },

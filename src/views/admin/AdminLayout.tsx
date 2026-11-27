@@ -4,6 +4,11 @@ import { useAdminAuth } from "../../services/auth";
 import { adminApi } from "../../services/api";
 import type { Product } from "../../types/store";
 import {
+  unlockAdminAudio,
+  playNewOrderChime,
+  playCancelAlertSound,
+} from "../../utils/adminAudioAlerts";
+import {
   DashboardIcon,
   ProductsIcon,
   CategoriesIcon,
@@ -55,8 +60,34 @@ export default function AdminLayout() {
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [lowStockCount, setLowStockCount] = useState(0);
+  const [newOrdersCount, setNewOrdersCount] = useState(0);
+  const [recentNewOrders, setRecentNewOrders] = useState<Array<{
+    orderId: string;
+    customerName: string;
+    total: number;
+    codAdvanceAmount: number;
+    balanceOnDelivery: number;
+    paymentMethod: string;
+    status: string;
+  }>>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [lowStockItems, setLowStockItems] = useState<{ id: string; name: string; stock: number; thresh: number }[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [liveOrderAlert, setLiveOrderAlert] = useState<{
+    type: "new" | "cancelled";
+    orderId: string;
+    customerName: string;
+    location: string;
+    itemsCount: number;
+    total: number;
+    status: string;
+  } | null>(null);
+  const [roleViewMode, setRoleViewMode] = useState<"manager" | "storekeeper">(() =>
+    user?.role === "Storekeeper" || user?.role === "Inventory Admin" ? "storekeeper" : "manager"
+  );
+  const knownOrdersRef = useRef<Map<string, string>>(new Map());
+  const soundEnabledRef = useRef(false);
+  soundEnabledRef.current = soundEnabled;
 
   // Command Palette (Ctrl + K) State
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -99,7 +130,7 @@ export default function AdminLayout() {
 
   const [allProducts, setAllProducts] = useState<Product[]>([]);
 
-  // Load low stock alerts & products
+  // Load low stock alerts, products & new order alerts
   useEffect(() => {
     if (!isAuthenticated) return;
     let mounted = true;
@@ -113,8 +144,90 @@ export default function AdminLayout() {
       setLowStockItems(alerts);
     });
 
+    const syncOrders = () => {
+      fetch("/api/orders")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (!mounted || !json?.success || !Array.isArray(json.data)) return;
+          const allOrders = json.data;
+          const prevMap = knownOrdersRef.current;
+          const isInitial = prevMap.size === 0;
+
+          if (!isInitial) {
+            for (const o of allOrders) {
+              const oid = String(o.orderId || o.id || "");
+              const st = String(o.orderStatus || o.status || "Pending");
+              if (!oid) continue;
+              const prevSt = prevMap.get(oid);
+              const loc = [o.shippingCity, o.shippingState].filter(Boolean).join(", ") || "India";
+              const itemsCount = Array.isArray(o.items) ? o.items.reduce((s: number, it: any) => s + (it.quantity || 1), 0) : 1;
+
+              if (!prevSt) {
+                if (soundEnabledRef.current) playNewOrderChime();
+                setLiveOrderAlert({
+                  type: "new",
+                  orderId: oid,
+                  customerName: o.customerName || "Customer",
+                  location: loc,
+                  itemsCount,
+                  total: Number(o.total || 0),
+                  status: st,
+                });
+                break;
+              } else if (prevSt !== "Cancelled" && st === "Cancelled") {
+                if (soundEnabledRef.current) playCancelAlertSound();
+                setLiveOrderAlert({
+                  type: "cancelled",
+                  orderId: oid,
+                  customerName: o.customerName || "Customer",
+                  location: loc,
+                  itemsCount,
+                  total: Number(o.total || 0),
+                  status: st,
+                });
+                break;
+              }
+            }
+          }
+
+          const nextMap = new Map<string, string>();
+          for (const o of allOrders) {
+            const oid = String(o.orderId || o.id || "");
+            if (oid) nextMap.set(oid, String(o.orderStatus || o.status || "Pending"));
+          }
+          knownOrdersRef.current = nextMap;
+
+          const incoming = allOrders.filter((o: any) =>
+            ["Pending", "Confirmed"].includes(String(o.orderStatus || o.status || ""))
+          );
+          setNewOrdersCount(incoming.length);
+          setRecentNewOrders(
+            incoming.slice(0, 5).map((o: any) => {
+              const total = Number(o.total || 0);
+              const adv = Number(o.codAdvanceAmount || 0);
+              const isCod = String(o.paymentMethod || "").toLowerCase() === "cod";
+              const bal = Number(o.balanceOnDelivery ?? (isCod ? Math.max(0, total - adv) : 0));
+              return {
+                orderId: o.orderId || o.id,
+                customerName: o.customerName || "Customer",
+                total,
+                codAdvanceAmount: isCod ? adv : total,
+                balanceOnDelivery: bal,
+                paymentMethod: o.paymentMethod || "COD",
+                status: o.orderStatus || o.status || "Pending",
+              };
+            })
+          );
+        })
+        .catch(() => {});
+    };
+
+    syncOrders();
+    const interval = setInterval(syncOrders, 20000);
+
     return () => {
       mounted = false;
+      clearInterval(interval);
     };
   }, [location.pathname, isAuthenticated]);
 
@@ -147,12 +260,12 @@ export default function AdminLayout() {
     return true;
   };
 
-  const navItems = [
+  const allNavItems = [
     { label: "Dashboard", path: "/admin", icon: DashboardIcon },
     { label: "Products", path: "/admin/products", icon: ProductsIcon, badge: "Live" },
     { label: "Categories", path: "/admin/categories", icon: CategoriesIcon },
     { label: "Inventory", path: "/admin/inventory", icon: InventoryIcon, alert: lowStockCount > 0 ? `${lowStockCount} Low` : undefined },
-    { label: "Orders", path: "/admin/orders", icon: OrdersIcon },
+    { label: "Orders", path: "/admin/orders", icon: OrdersIcon, alert: newOrdersCount > 0 ? `${newOrdersCount} New` : undefined },
     { label: "Customers", path: "/admin/customers", icon: CustomersIcon },
     { label: "Bookings", path: "/admin/bookings", icon: InventoryIcon },
     { label: "Coupons & Combos", path: "/admin/combos", icon: CombosIcon },
@@ -164,6 +277,11 @@ export default function AdminLayout() {
     { label: "Audit Logs", path: "/admin/audit", icon: AuditIcon },
     { label: "Settings", path: "/admin/settings", icon: SettingsIcon },
   ];
+
+  const isStorekeeperView = roleViewMode === "storekeeper" || user?.role === "Storekeeper";
+  const navItems = isStorekeeperView
+    ? allNavItems.filter((it) => ["Dashboard", "Orders", "Inventory", "Products"].includes(it.label))
+    : allNavItems;
 
   // Command Palette Items & Filtering
   const paletteResults = useMemo(() => {
@@ -484,6 +602,56 @@ export default function AdminLayout() {
 
             {/* Header Right Actions */}
             <div className="flex items-center gap-2 sm:gap-3">
+              {/* Role Profile View Switcher (Store Manager vs Storekeeper) */}
+              {user?.role !== "Storekeeper" && (
+                <div className="hidden md:flex items-center rounded-xl border border-stone-200 bg-stone-50 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setRoleViewMode("manager")}
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                      roleViewMode === "manager"
+                        ? "bg-[#064E3B] text-white shadow-2xs"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    Store Manager
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoleViewMode("storekeeper")}
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                      roleViewMode === "storekeeper"
+                        ? "bg-[#C9A227] text-[#041D16] shadow-2xs"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    Storekeeper
+                  </button>
+                </div>
+              )}
+
+              {/* Audio Alert Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundEnabled;
+                  if (next) {
+                    unlockAdminAudio();
+                    playNewOrderChime();
+                  }
+                  setSoundEnabled(next);
+                }}
+                className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  soundEnabled
+                    ? "bg-emerald-50 border-emerald-300 text-[#064E3B]"
+                    : "bg-stone-50 border-stone-200 text-stone-600 hover:border-[#C9A227]"
+                }`}
+                title="Toggle real-time audio alerts for new orders & cancellations"
+              >
+                <span>{soundEnabled ? "🔊" : "🔇"}</span>
+                <span className="hidden sm:inline">{soundEnabled ? "Sound On" : "Sound Off"}</span>
+              </button>
+
               {/* Mobile Navbar Customizer Button */}
               <button
                 type="button"
@@ -507,16 +675,53 @@ export default function AdminLayout() {
                   title="Stock & System Notifications"
                 >
                   <BellIcon size={18} />
-                  {lowStockCount > 0 && (
+                  {(lowStockCount + newOrdersCount) > 0 && (
                     <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#C9A227] text-[#041D16] text-[10px] font-black rounded-full flex items-center justify-center shadow-sm">
-                      {lowStockCount}
+                      {lowStockCount + newOrdersCount}
                     </span>
                   )}
                 </button>
 
                 {/* Notifications Dropdown */}
                 {showNotifications && (
-                  <div className="absolute right-0 mt-3 w-88 bg-white border border-[#E8E2D5] rounded-2xl shadow-2xl z-50 p-4 animate-in fade-in slide-in-from-top-2 duration-150 text-stone-800">
+                  <div className="absolute right-0 mt-3 w-88 bg-white border border-[#E8E2D5] rounded-2xl shadow-2xl z-50 p-4 animate-in fade-in slide-in-from-top-2 duration-150 text-stone-800 space-y-4">
+                    {newOrdersCount > 0 && (
+                      <div>
+                        <div className="flex items-center justify-between pb-2 border-b border-stone-100 mb-2">
+                          <span className="text-xs font-bold text-[#064E3B] uppercase tracking-wider">
+                            🛍️ New Orders ({newOrdersCount})
+                          </span>
+                          <Link
+                            to="/admin/orders"
+                            onClick={() => setShowNotifications(false)}
+                            className="text-[11px] font-bold text-[#064E3B] underline"
+                          >
+                            View All
+                          </Link>
+                        </div>
+                        <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                          {recentNewOrders.map((ord) => (
+                            <Link
+                              key={ord.orderId}
+                              to="/admin/orders"
+                              onClick={() => setShowNotifications(false)}
+                              className="block p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs hover:bg-emerald-50 transition-colors"
+                            >
+                              <div className="flex justify-between font-bold text-stone-900">
+                                <span>#{ord.orderId} · {ord.customerName}</span>
+                                <span>₹{ord.total.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="text-[10px] text-stone-600 mt-0.5 flex justify-between">
+                                <span>Paid/Adv: ₹{ord.codAdvanceAmount.toLocaleString("en-IN")}</span>
+                                <span className={ord.balanceOnDelivery > 0 ? "text-amber-700 font-semibold" : "text-emerald-700 font-semibold"}>
+                                  {ord.balanceOnDelivery > 0 ? `COD Bal: ₹${ord.balanceOnDelivery.toLocaleString("en-IN")}` : "Paid in Full"}
+                                </span>
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between pb-3 border-b border-stone-100 mb-3">
                       <div className="flex items-center gap-2">
                         <AlertTriangleIcon size={16} className="text-amber-500" />
@@ -974,6 +1179,46 @@ export default function AdminLayout() {
           </div>
         )}
       </div>
+      {liveOrderAlert && (
+        <div className={`fixed bottom-5 right-5 z-50 max-w-sm w-full rounded-2xl border p-4 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200 ${
+          liveOrderAlert.type === "cancelled"
+            ? "bg-rose-950 text-white border-rose-400"
+            : "bg-[#041D16] text-white border-[#C9A227]"
+        }`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1 text-xs">
+              <p className="font-bold uppercase tracking-wider text-[#DFC15E]">
+                {liveOrderAlert.type === "cancelled" ? "⚠️ Order Cancelled" : "🛍️ New Order Received"}
+              </p>
+              <p className="font-bold text-sm">
+                #{liveOrderAlert.orderId} · {liveOrderAlert.customerName}
+              </p>
+              <p className="text-stone-300">
+                📍 {liveOrderAlert.location} · {liveOrderAlert.itemsCount} item(s) · ₹{liveOrderAlert.total.toLocaleString("en-IN")}
+              </p>
+              <p className="text-[11px] text-emerald-300 font-semibold">
+                Status: {liveOrderAlert.status}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveOrderAlert(null)}
+              className="text-stone-300 hover:text-white text-xs font-bold cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Link
+              to="/admin/orders"
+              onClick={() => setLiveOrderAlert(null)}
+              className="px-3 py-1.5 rounded-lg bg-[#C9A227] text-[#041D16] text-[11px] font-bold hover:brightness-110"
+            >
+              Process Order →
+            </Link>
+          </div>
+        </div>
+      )}
     </UnsavedChangesContext.Provider>
   );
 }

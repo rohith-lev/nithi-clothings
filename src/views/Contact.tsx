@@ -2,12 +2,46 @@ import React, { useState } from "react";
 import SEO from "../components/SEO";
 
 export default function Contact() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => setSubmitted(false), 5000);
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName: name.trim(),
+          customerEmail: email.trim(),
+          customerPhone: phone.trim() || "Not provided",
+          serviceOrProduct: "Contact Inquiry",
+          date: new Date().toISOString().slice(0, 10),
+          notes: message.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to send message. Please try again.");
+      }
+      setSubmitted(true);
+      setName("");
+      setEmail("");
+      setPhone("");
+      setMessage("");
+      setTimeout(() => setSubmitted(false), 6000);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to send message.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const contactSchema = {
@@ -116,20 +150,31 @@ export default function Contact() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {error && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-sm">
+                    {error}
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-[#1A1008] uppercase tracking-wider mb-2">Full Name</label>
-                  <input type="text" required className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm" placeholder="Your Name" />
+                  <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm" placeholder="Your Name" />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#1A1008] uppercase tracking-wider mb-2">Email Address</label>
-                  <input type="email" required className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm" placeholder="you@example.com" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1A1008] uppercase tracking-wider mb-2">Email Address</label>
+                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm" placeholder="you@example.com" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1A1008] uppercase tracking-wider mb-2">Phone (Optional)</label>
+                    <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm" placeholder="10-digit mobile" />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#1A1008] uppercase tracking-wider mb-2">Message</label>
-                  <textarea required rows={5} className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm resize-none" placeholder="How can we help you?"></textarea>
+                  <textarea required rows={5} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full px-4 py-3 border border-[#E8E2D5] rounded-sm focus:outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] text-sm resize-none" placeholder="How can we help you?"></textarea>
                 </div>
-                <button type="submit" className="w-full bg-[#064E3B] text-white py-3.5 font-bold uppercase tracking-wider text-sm rounded-sm hover:bg-[#0B3D2E] transition-colors">
-                  Send Message
+                <button type="submit" disabled={submitting} className="w-full bg-[#064E3B] text-white py-3.5 font-bold uppercase tracking-wider text-sm rounded-sm hover:bg-[#0B3D2E] transition-colors disabled:opacity-60 cursor-pointer">
+                  {submitting ? "Sending..." : "Send Message"}
                 </button>
               </form>
             )}

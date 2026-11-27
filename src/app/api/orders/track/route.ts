@@ -72,6 +72,7 @@ export async function GET(request: NextRequest) {
       const safe = escapeRegex(cand);
       orConditions.push({ orderId: new RegExp(`^${safe}$`, "i") });
       orConditions.push({ trackingId: new RegExp(`^${safe}$`, "i") });
+      orConditions.push({ stCourierTrackingId: new RegExp(`^${safe}$`, "i") });
     }
 
     const order = await Order.findOne({ $or: orConditions }).lean();
@@ -94,30 +95,42 @@ export async function GET(request: NextRequest) {
       (order.paymentMethod === "Online" && order.paymentStatus !== "Paid" && order.paymentStatus !== "Completed");
 
     if (isPaymentPending) {
+      const pendingAwb = (order.stCourierTrackingId || order.trackingId || "").trim();
+      const pendingTrackingUrl = pendingAwb
+        ? (order.trackingUrl || `https://stcourier.com/track-consignment?awb=${encodeURIComponent(pendingAwb)}`)
+        : (order.trackingUrl || "");
       return NextResponse.json({
         success: true,
         data: {
           orderId: order.orderId,
-          orderStatus: "Payment Pending",
-          status: "Payment Pending",
+          orderStatus: order.orderStatus || "Payment Pending",
+          status: order.orderStatus || "Payment Pending",
           paymentStatus: order.paymentStatus || "Pending",
           paymentPending: true,
-          trackingId: "",
-          courierName: "",
-          message: "Payment verification is pending. Consignment tracking information is securely hidden until payment verification is completed.",
+          trackingId: pendingAwb,
+          stCourierTrackingId: pendingAwb,
+          trackingUrl: pendingTrackingUrl,
+          courierName: order.courierName || "ST Courier",
+          dispatchDate: order.dispatchDate || "",
+          message: pendingAwb
+            ? "Payment is pending / COD. You can track your parcel using the ST Courier AWB below."
+            : "Payment is pending. Courier tracking will appear here once dispatched.",
           createdAt: order.createdAt,
           total: order.total,
+          shippingFee: order.shippingFee || 0,
+          codAdvanceAmount: order.codAdvanceAmount || 0,
+          balanceOnDelivery: order.balanceOnDelivery ?? Math.max(0, (order.total || 0) - (order.codAdvanceAmount || 0)),
           paymentMethod: order.paymentMethod,
         },
       });
     }
 
-    // Ensure unique tracking ID exists for verified orders
-    let activeTrackingId = order.trackingId;
-    if (!activeTrackingId) {
-      activeTrackingId = `NC-TRK-${(order.orderId || "").replace(/[^0-9]/g, "") || Date.now().toString().slice(-6)}`;
-      await Order.updateOne({ _id: (order as any)._id }, { $set: { trackingId: activeTrackingId } }).catch(() => {});
-    }
+    // Use assigned ST Courier AWB / tracking ID if available; otherwise leave blank for "Awaiting Courier Dispatch"
+    const activeTrackingId = (order.stCourierTrackingId || order.trackingId || "").trim();
+    const activeCourierName = order.courierName || "ST Courier";
+    const activeTrackingUrl = activeTrackingId
+      ? (order.trackingUrl || `https://stcourier.com/track-consignment?awb=${encodeURIComponent(activeTrackingId)}`)
+      : "";
 
     const FALLBACK_IMG = "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800&h=1000&fit=crop&auto=format";
 
@@ -139,8 +152,10 @@ export async function GET(request: NextRequest) {
         customerPhone: order.customerPhone ? `${order.customerPhone.slice(0, 3)}****${order.customerPhone.slice(-3)}` : "",
         orderStatus: order.orderStatus,
         status: order.orderStatus,
-        courierName: order.courierName || "Express Courier Logistics",
+        courierName: activeCourierName,
         trackingId: activeTrackingId,
+        stCourierTrackingId: activeTrackingId,
+        trackingUrl: activeTrackingUrl,
         dispatchDate: order.dispatchDate || "",
         shippingAddress: maskedAddress || "Address Protected for Privacy",
         shippingState: order.shippingState,
@@ -179,7 +194,10 @@ export async function GET(request: NextRequest) {
         shippingFee: order.shippingFee,
         discount: order.discount,
         total: order.total,
+        codAdvanceAmount: order.codAdvanceAmount || 0,
+        balanceOnDelivery: order.balanceOnDelivery ?? Math.max(0, (order.total || 0) - (order.codAdvanceAmount || 0)),
         paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus || "Pending",
       },
     });
   } catch (error: any) {

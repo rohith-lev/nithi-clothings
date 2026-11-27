@@ -91,10 +91,10 @@ export default function Account() {
 
   // Load customer orders when logged in
   useEffect(() => {
-    if (isLoggedIn && customer) {
+    if (isLoggedIn && customer?.customerId) {
       loadCustomerOrders();
     }
-  }, [isLoggedIn, customer]);
+  }, [isLoggedIn, customer?.customerId]);
 
   const loadCustomerOrders = async () => {
     if (!customer) return;
@@ -138,12 +138,17 @@ export default function Account() {
           paymentMethod: o.paymentMethod || "COD",
           shippingState: o.shippingState || "Tamil Nadu",
           shippingAddress: o.shippingAddress || "",
-          courierName: o.courierName || "",
-          trackingId: o.trackingId || "",
+          courierName: o.courierName || "ST Courier",
+          trackingId: o.stCourierTrackingId || o.trackingId || "",
+          stCourierTrackingId: o.stCourierTrackingId || o.trackingId || "",
+          trackingUrl: o.trackingUrl || "",
           dispatchDate: o.dispatchDate || "",
           createdAt: o.createdAt || new Date().toISOString(),
         }));
         setCustomerOrders(mapped);
+        if (json.customerSummary) {
+          customerAuthService.syncCustomerSummary(json.customerSummary);
+        }
       }
     } catch (e) {
       console.warn("Could not fetch customer orders:", e);
@@ -200,8 +205,10 @@ export default function Account() {
           paymentMethod: found.paymentMethod || "COD",
           shippingState: found.shippingState || "Tamil Nadu",
           shippingAddress: found.shippingAddress || "",
-          courierName: found.courierName || "",
-          trackingId: found.trackingId || "",
+          courierName: found.courierName || "ST Courier",
+          trackingId: found.stCourierTrackingId || found.trackingId || "",
+          stCourierTrackingId: found.stCourierTrackingId || found.trackingId || "",
+          trackingUrl: found.trackingUrl || "",
           dispatchDate: found.dispatchDate || "",
           createdAt: found.createdAt || new Date().toISOString(),
         };
@@ -1150,16 +1157,16 @@ export default function Account() {
                       </div>
 
                       {/* PRIORITY 1: Courier Tracking Highlight Banner */}
-                      {(ord.courierName || ord.trackingId) ? (
+                      {(ord.stCourierTrackingId || ord.trackingId) ? (
                         <div className="my-3 p-3 bg-white rounded-xl border border-emerald-300 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
                           <div>
                             <span className="text-[10px] uppercase font-bold text-[#5C635E] block">Courier Partner</span>
-                            <span className="font-bold text-[#171A18]">{ord.courierName || "Standard Courier"}</span>
+                            <span className="font-bold text-[#171A18]">{ord.courierName || "ST Courier"}</span>
                           </div>
                           <div>
                             <span className="text-[10px] uppercase font-bold text-[#5C635E] block">Tracking ID / AWB</span>
                             <span className="font-mono font-bold text-[#064E3B] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              {ord.trackingId}
+                              {ord.stCourierTrackingId || ord.trackingId}
                             </span>
                           </div>
                           {ord.dispatchDate && (
@@ -1168,10 +1175,18 @@ export default function Account() {
                               <span className="font-medium text-stone-700">{ord.dispatchDate}</span>
                             </div>
                           )}
+                          <a
+                            href={ord.trackingUrl || `https://stcourier.com/track-consignment?awb=${encodeURIComponent(ord.stCourierTrackingId || ord.trackingId || "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 bg-[#064E3B] hover:bg-[#0B3D2E] text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-2xs"
+                          >
+                            <span>Track on ST Courier →</span>
+                          </a>
                         </div>
                       ) : (
                         <div className="my-2.5 p-2.5 bg-amber-50/60 rounded-xl border border-amber-200/60 text-[11px] text-amber-900 flex items-center justify-between">
-                          <span>📦 Courier dispatch in progress. Tracking ID will be updated upon parcel handover.</span>
+                          <span>📦 Awaiting Courier Dispatch — ST Courier AWB will appear here once dispatched.</span>
                         </div>
                       )}
 

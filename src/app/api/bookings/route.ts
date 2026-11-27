@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Booking from "@/lib/models/Booking";
-import { requireAdmin, checkRateLimit, getClientIp } from "@/lib/auth";
+import { requireAdmin, checkRateLimit, getClientIp, escapeRegex } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
   const { errorResponse } = requireAdmin(request);
@@ -32,8 +32,39 @@ export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
     const body = await request.json().catch(() => ({}));
-    const bookingId = body.bookingId || `BK-${Date.now().toString().slice(-6)}`;
-    const newBooking = new Booking({ ...body, bookingId });
+    const cleanStr = (v: unknown, max = 200) =>
+      typeof v === "string" ? v.replace(/[<>]/g, "").trim().slice(0, max) : "";
+
+    const customerName = cleanStr(body.customerName, 100);
+    const customerPhone = cleanStr(body.customerPhone, 30);
+    const customerEmail = cleanStr(body.customerEmail, 120).toLowerCase();
+    const serviceOrProduct = cleanStr(body.serviceOrProduct, 150);
+    const date = cleanStr(body.date, 30) || new Date().toISOString().slice(0, 10);
+    const time = cleanStr(body.time, 30);
+    const notes = cleanStr(body.notes, 1000);
+    const quantity = Math.max(1, Math.min(100, parseInt(String(body.quantity || 1), 10) || 1));
+
+    if (!customerName || !customerPhone || !serviceOrProduct) {
+      return NextResponse.json(
+        { success: false, error: "Name, phone, and service/subject are required." },
+        { status: 400 }
+      );
+    }
+
+    const bookingId = `BK-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 100)}`;
+    const newBooking = new Booking({
+      bookingId,
+      customerName,
+      customerPhone,
+      customerEmail,
+      serviceOrProduct,
+      date,
+      time,
+      quantity,
+      notes,
+      paymentStatus: "Pending",
+      bookingStatus: "Pending",
+    });
     await newBooking.save();
     return NextResponse.json({ success: true, data: newBooking });
   } catch (error) {
@@ -73,10 +104,11 @@ export async function DELETE(request: NextRequest) {
     }
 
     const cleanId = String(bookingId).trim();
+    const safeId = escapeRegex(cleanId);
     const deleted = await Booking.findOneAndDelete({
       $or: [
         { bookingId: cleanId },
-        { bookingId: new RegExp(`^${cleanId}$`, "i") },
+        { bookingId: new RegExp(`^${safeId}$`, "i") },
         ...(cleanId.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: cleanId }] : []),
       ],
     });

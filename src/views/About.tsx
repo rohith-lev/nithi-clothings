@@ -21,7 +21,7 @@ export default function About() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center mb-16">
           <div className="aspect-[4/5] bg-[#E8E2D5] rounded-2xl overflow-hidden border border-[#C9A227]/30 shadow-sm">
             <img 
-              src="https://images.unsplash.com/photo-1610030469983-98e550d61dc0?auto=format&fit=crop&q=80&w=800" 
+              src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&q=80&w=800" 
               alt="Traditional craftsmanship" 
               className="w-full h-full object-cover"
             />

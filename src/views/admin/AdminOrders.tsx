@@ -26,6 +26,7 @@ export default function AdminOrders() {
   // Tracking form inputs inside order modal
   const [trackingCourier, setTrackingCourier] = useState("");
   const [trackingIdInput, setTrackingIdInput] = useState("");
+  const [trackingUrlInput, setTrackingUrlInput] = useState("");
   const [dispatchDateInput, setDispatchDateInput] = useState("");
   const [orderStatusInput, setOrderStatusInput] = useState<OrderRecord["status"]>("Pending");
   const [savingTracking, setSavingTracking] = useState(false);
@@ -76,6 +77,9 @@ export default function AdminOrders() {
           cgst: o.cgst || Math.round(((o.subtotal || o.total || 0) - (o.discount || 0)) * 0.025),
           sgst: o.sgst || Math.round(((o.subtotal || o.total || 0) - (o.discount || 0)) * 0.025),
           total: o.total || 0,
+          codAdvanceAmount: Number(o.codAdvanceAmount || 0),
+          balanceOnDelivery: Number(o.balanceOnDelivery ?? (String(o.paymentMethod || "").toLowerCase() === "cod" ? Math.max(0, (o.total || 0) - Number(o.codAdvanceAmount || 0)) : 0)),
+          paymentStatus: o.paymentStatus || "Pending",
           status: o.orderStatus || o.status || "Pending",
           paymentMethod: o.paymentMethod || "COD",
           shippingState: o.shippingState || "Tamil Nadu",
@@ -103,6 +107,12 @@ export default function AdminOrders() {
     if (selectedOrder) {
       setTrackingCourier(selectedOrder.courierName || "ST Courier");
       setTrackingIdInput(selectedOrder.trackingId || "");
+      setTrackingUrlInput(
+        selectedOrder.trackingUrl ||
+          (selectedOrder.trackingId
+            ? `https://stcourier.com/track-consignment?awb=${encodeURIComponent(selectedOrder.trackingId)}`
+            : "")
+      );
       setDispatchDateInput(selectedOrder.dispatchDate || new Date().toISOString().slice(0, 10));
       setOrderStatusInput(selectedOrder.status);
     }
@@ -119,7 +129,9 @@ export default function AdminOrders() {
     try {
       const courier = trackingCourier.trim() || "ST Courier";
       const awb = trackingIdInput.trim();
-      const trackingUrl = awb ? `https://stcourier.com/track-consignment?awb=${encodeURIComponent(awb)}` : "";
+      const trackingUrl =
+        trackingUrlInput.trim() ||
+        (awb ? `https://stcourier.com/track-consignment?awb=${encodeURIComponent(awb)}` : "");
 
       await adminApi.updateOrderTracking(selectedOrder.id, {
         courierName: courier,
@@ -353,8 +365,17 @@ export default function AdminOrders() {
                       <div className="font-bold text-stone-900 text-sm">
                         ₹{o.total.toLocaleString("en-IN")}
                       </div>
-                      <div className="text-[10px] text-stone-400">
-                        Fee: ₹{o.shippingFee}
+                      <div className="text-[10px] text-stone-500 space-y-0.5">
+                        <div>Delivery: {o.shippingFee > 0 ? `₹${o.shippingFee}` : "FREE"}</div>
+                        {o.paymentMethod === "COD" ? (
+                          <div>
+                            <span className="text-emerald-700 font-semibold">Adv: ₹{(o.codAdvanceAmount || 0).toLocaleString("en-IN")}</span>
+                            {" · "}
+                            <span className="text-amber-700 font-semibold">Bal: ₹{(o.balanceOnDelivery ?? Math.max(0, o.total - (o.codAdvanceAmount || 0))).toLocaleString("en-IN")}</span>
+                          </div>
+                        ) : (
+                          <span className="text-emerald-700 font-semibold">Paid: ₹{o.total.toLocaleString("en-IN")}</span>
+                        )}
                       </div>
                     </td>
                     <td className="p-4">
@@ -521,9 +542,23 @@ export default function AdminOrders() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="w-full mb-1">
+                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">Official ST Courier Tracking URL</label>
+                  <input
+                    type="url"
+                    value={trackingUrlInput}
+                    onChange={(e) => setTrackingUrlInput(e.target.value)}
+                    placeholder={
+                      trackingIdInput.trim()
+                        ? `https://stcourier.com/track-consignment?awb=${encodeURIComponent(trackingIdInput.trim())}`
+                        : "https://stcourier.com/track-consignment?awb=..."
+                    }
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C9A227] text-stone-700 text-xs font-mono"
+                  />
+                </div>
                 {trackingIdInput.trim() ? (
                   <a
-                    href={`https://stcourier.com/track-consignment?awb=${encodeURIComponent(trackingIdInput.trim())}`}
+                    href={trackingUrlInput.trim() || `https://stcourier.com/track-consignment?awb=${encodeURIComponent(trackingIdInput.trim())}`}
                     target="_blank"
                     rel="noreferrer"
                     className="px-3 py-2 bg-emerald-50 text-[#064E3B] border border-emerald-300 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 hover:bg-emerald-100 transition-colors"
@@ -663,11 +698,21 @@ export default function AdminOrders() {
                 </div>
                 <div className="flex justify-between text-stone-600">
                   <span>Delivery (ST Courier):</span>
-                  <span className="text-emerald-700 font-bold">FREE (₹0)</span>
+                  <span className="text-emerald-700 font-bold">
+                    {selectedOrder.shippingFee > 0 ? `₹${selectedOrder.shippingFee.toLocaleString("en-IN")}` : "FREE (₹0)"}
+                  </span>
                 </div>
                 <div className="flex justify-between font-bold text-stone-900 text-sm pt-1.5 border-t border-stone-300">
                   <span>Grand Total (incl. 5% GST):</span>
                   <span className="text-[#064E3B] font-display text-base">₹{selectedOrder.total.toLocaleString("en-IN")}</span>
+                </div>
+                <div className="flex justify-between text-emerald-700 font-semibold pt-1">
+                  <span>Paid / Advance Amount:</span>
+                  <span>₹{(selectedOrder.paymentMethod === "COD" ? (selectedOrder.codAdvanceAmount || 0) : selectedOrder.total).toLocaleString("en-IN")}</span>
+                </div>
+                <div className="flex justify-between text-amber-800 font-semibold">
+                  <span>Pending / Balance on Delivery:</span>
+                  <span>₹{(selectedOrder.paymentMethod === "COD" ? (selectedOrder.balanceOnDelivery ?? Math.max(0, selectedOrder.total - (selectedOrder.codAdvanceAmount || 0))) : 0).toLocaleString("en-IN")}</span>
                 </div>
               </div>
 

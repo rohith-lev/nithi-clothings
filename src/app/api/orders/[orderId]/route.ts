@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Order from "@/lib/models/Order";
 import { requireAdmin, escapeRegex } from "@/lib/auth";
 import { sendCustomerTrackingWhatsAppNotification } from "@/services/notificationService";
+import { syncOrderMilestoneForCustomer } from "@/lib/milestoneSync";
 
 const VALID_ORDER_STATUSES = new Set([
   "Pending",
@@ -64,7 +65,7 @@ export async function PATCH(
     const { orderId } = await params;
     const cleanOrderId = (orderId || "").trim();
     const body = await request.json().catch(() => ({}));
-    const { orderStatus, paymentStatus, notes, courierName, trackingId, stCourierTrackingId, dispatchDate } = body;
+    const { orderStatus, paymentStatus, notes, courierName, trackingId, stCourierTrackingId, trackingUrl, dispatchDate } = body;
 
     const updateFields: Record<string, unknown> = {};
 
@@ -80,10 +81,17 @@ export async function PATCH(
       updateFields.courierName = cleanCourier || "ST Courier";
     }
 
+    const cleanCustomUrl =
+      typeof trackingUrl === "string" && /^https?:\/\//i.test(trackingUrl.trim())
+        ? trackingUrl.trim().slice(0, 300)
+        : "";
+
     if (cleanTracking !== undefined) {
       updateFields.trackingId = cleanTracking;
       updateFields.stCourierTrackingId = cleanTracking;
-      if (cleanTracking) {
+      if (cleanCustomUrl) {
+        updateFields.trackingUrl = cleanCustomUrl;
+      } else if (cleanTracking) {
         const isST = !cleanCourier || cleanCourier.toLowerCase().includes("st");
         updateFields.trackingUrl = isST
           ? `https://stcourier.com/track-consignment?awb=${encodeURIComponent(cleanTracking)}`
@@ -91,6 +99,8 @@ export async function PATCH(
       } else {
         updateFields.trackingUrl = "";
       }
+    } else if (cleanCustomUrl) {
+      updateFields.trackingUrl = cleanCustomUrl;
     }
 
     if (dispatchDate !== undefined) {
@@ -145,6 +155,11 @@ export async function PATCH(
         { status: 404 }
       );
     }
+
+    // Sync Processing+ milestone spend & credit points idempotently
+    await syncOrderMilestoneForCustomer(updated).catch((e) =>
+      console.error("Milestone spend sync error:", e)
+    );
 
     // Trigger automated customer tracking notification on WhatsApp if tracking ID was entered/updated
     if (updateFields.trackingId && typeof updateFields.trackingId === "string" && updateFields.trackingId.trim()) {

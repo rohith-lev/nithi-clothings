@@ -36,7 +36,8 @@ export function getAuthUser(request: NextRequest): AuthUser | null {
         decoded.id &&
         (decoded.role === "Super Admin" ||
           decoded.role === "Store Manager" ||
-          decoded.role === "Inventory Admin")
+          decoded.role === "Inventory Admin" ||
+          decoded.role === "Storekeeper")
       ) {
         return decoded;
       }
@@ -62,7 +63,8 @@ export function requireAdmin(request: NextRequest): {
     !user ||
     (user.role !== "Super Admin" &&
       user.role !== "Store Manager" &&
-      user.role !== "Inventory Admin")
+      user.role !== "Inventory Admin" &&
+      user.role !== "Storekeeper")
   ) {
     return {
       user: null,
@@ -76,7 +78,7 @@ export function requireAdmin(request: NextRequest): {
     };
   }
 
-  const validAdminRoles = ["Super Admin", "Admin", "Manager", "Store Manager", "Inventory Admin"];
+  const validAdminRoles = ["Super Admin", "Admin", "Manager", "Store Manager", "Inventory Admin", "Storekeeper"];
   if (!validAdminRoles.includes(user.role)) {
     return {
       user: null,

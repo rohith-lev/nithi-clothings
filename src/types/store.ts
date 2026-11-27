@@ -107,6 +107,9 @@ export interface OrderRecord {
   cgst?: number;
   sgst?: number;
   total: number;
+  codAdvanceAmount?: number;
+  balanceOnDelivery?: number;
+  paymentStatus?: string;
   status: "Pending" | "Confirmed" | "Processing" | "Packed" | "Shipped" | "Delivered" | "Cancelled";
   paymentMethod: "COD" | "Online" | "UPI";
   shippingState: string;

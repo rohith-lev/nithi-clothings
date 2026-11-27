@@ -194,6 +194,20 @@ export const customerAuthService = {
     }
   },
 
+  syncCustomerSummary(summary: { totalSpent?: number; creditPoints?: number; spendMilestoneTarget?: number }) {
+    if (typeof window === "undefined" || !summary) return;
+    const current = this.getCurrentCustomer();
+    if (!current) return;
+    const merged: CustomerUser = {
+      ...current,
+      ...(summary.totalSpent !== undefined ? { totalSpent: summary.totalSpent } : {}),
+      ...(summary.creditPoints !== undefined ? { creditPoints: summary.creditPoints } : {}),
+      ...(summary.spendMilestoneTarget !== undefined ? { spendMilestoneTarget: summary.spendMilestoneTarget } : {}),
+    };
+    localStorage.setItem(CUSTOMER_SESSION_KEY, JSON.stringify(merged));
+    listeners.forEach((fn) => fn(merged));
+  },
+
   logout() {
     if (typeof window !== "undefined") {
       localStorage.removeItem(CUSTOMER_SESSION_KEY);
