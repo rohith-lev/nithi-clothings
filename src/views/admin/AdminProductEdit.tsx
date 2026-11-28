@@ -1353,7 +1353,7 @@ export default function AdminProductEdit() {
                     onChange={(e) => {
                       const newCat = e.target.value;
                       handleInputChange("category", newCat);
-                      const catObj = loadedCategories.find((c) => c.name === newCat || c.id === newCat);
+                      const catObj = loadedCategories.find((c) => c.name === newCat || c.id === newCat || c.slug === newCat);
                       const hierarchy = CATEGORY_HIERARCHY[newCat];
                       if (hierarchy?.groups && hierarchy.groups[0]?.items[0]) {
                         handleInputChange("subcategory", hierarchy.groups[0].items[0]);
@@ -1363,6 +1363,31 @@ export default function AdminProductEdit() {
                         handleInputChange("subcategory", catObj.subcategories[0].name);
                       } else {
                         handleInputChange("subcategory", "");
+                      }
+                      // Inherit category-level defaults when configured
+                      if (catObj) {
+                        if (catObj.defaultFabric) handleInputChange("fabric", catObj.defaultFabric);
+                        if (catObj.defaultCare) handleInputChange("care", catObj.defaultCare);
+                        if (Array.isArray(catObj.defaultSizes) && catObj.defaultSizes.length > 0) {
+                          handleInputChange("sizes", catObj.defaultSizes);
+                        }
+                        if (
+                          Array.isArray(catObj.defaultProductTypes) &&
+                          catObj.defaultProductTypes.length > 0 &&
+                          (!Array.isArray(formData.productTypes) || formData.productTypes.length === 0)
+                        ) {
+                          handleInputChange(
+                            "productTypes",
+                            catObj.defaultProductTypes.map((ptName, idx) => ({
+                              id: `pt-${Date.now()}-${idx}`,
+                              name: ptName,
+                              price: Number(formData.price || 0),
+                              mrp: Number(formData.mrp || formData.price || 0),
+                              stock: Number(formData.stock || 25),
+                              active: true,
+                            }))
+                          );
+                        }
                       }
                     }}
                     className="mt-1.5 w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-800 focus:border-[#064E3B] focus:outline-none"

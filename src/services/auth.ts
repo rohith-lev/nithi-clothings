@@ -20,22 +20,6 @@ const DEMO_ADMINS: AdminUser[] = [
     twoFactorEnabled: true,
   },
   {
-    id: "adm-2",
-    name: "Ramesh Kumar",
-    email: "manager@nithicollection.com",
-    role: "Store Manager",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=face",
-    twoFactorEnabled: false,
-  },
-  {
-    id: "adm-3",
-    name: "Sundar Raj",
-    email: "inventory@nithicollection.com",
-    role: "Inventory Admin",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face",
-    twoFactorEnabled: false,
-  },
-  {
     id: "adm-4",
     name: "Karthik (Storekeeper)",
     email: "storekeeper@nithicollection.com",

@@ -64,7 +64,7 @@ export default function Header() {
     })[] = [];
 
     for (const cat of rawCategories) {
-      if (!cat || cat.isActive === false) continue;
+      if (!cat || cat.isActive === false || cat.showInNav === false) continue;
       // Completely exclude any top-level item related to "Print Corset" or "Saree Corset"
       if (
         isCorsetOrSareeCorsetItem(cat.name) ||

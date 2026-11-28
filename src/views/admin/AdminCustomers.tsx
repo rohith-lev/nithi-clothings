@@ -9,6 +9,11 @@ interface CustomerData {
   email: string;
   state: string;
   address?: string;
+  addressLine?: string;
+  areaLocality?: string;
+  city?: string;
+  pincode?: string;
+  status?: "ACTIVE" | "INACTIVE" | "BLOCKED";
   orders: number;
   spent: number;
   creditPoints?: number;
@@ -45,6 +50,12 @@ export default function AdminCustomers() {
   const [giftNotes, setGiftNotes] = useState("");
   const [savingGift, setSavingGift] = useState(false);
 
+  // Full Customer Profile Modal State
+  const [profileCustomer, setProfileCustomer] = useState<CustomerData | null>(null);
+  const [profileOrders, setProfileOrders] = useState<any[]>([]);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+
   const loadCustomers = async () => {
     setLoading(true);
     try {
@@ -61,6 +72,11 @@ export default function AdminCustomers() {
             email: c.email || "—",
             state: c.state || "Tamil Nadu",
             address: c.address || "",
+            addressLine: c.addressLine || "",
+            areaLocality: c.areaLocality || "",
+            city: c.city || "",
+            pincode: c.pincode || "",
+            status: c.status || "ACTIVE",
             orders: c.totalOrders || 0,
             spent: c.totalSpent || 0,
             creditPoints: c.creditPoints || 0,
@@ -80,6 +96,60 @@ export default function AdminCustomers() {
 
     setCustomers([]);
     setLoading(false);
+  };
+
+  const handleOpenProfileModal = async (customer: CustomerData) => {
+    setProfileCustomer(customer);
+    setProfileOrders([]);
+    if (!customer.customerId) return;
+    setLoadingProfile(true);
+    try {
+      const res = await fetch(`/api/customers?customerId=${encodeURIComponent(customer.customerId)}&includeOrders=true`);
+      const json = await res.json().catch(() => ({}));
+      if (json.success) {
+        if (Array.isArray(json.orders)) setProfileOrders(json.orders);
+        if (json.data) {
+          setProfileCustomer((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: json.data.status || prev.status || "ACTIVE",
+                  addressLine: json.data.addressLine || prev.addressLine,
+                  areaLocality: json.data.areaLocality || prev.areaLocality,
+                  city: json.data.city || prev.city,
+                  pincode: json.data.pincode || prev.pincode,
+                  orders: json.data.totalOrders ?? prev.orders,
+                  spent: json.data.totalSpent ?? prev.spent,
+                }
+              : prev
+          );
+        }
+      }
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const handleToggleCustomerStatus = async (customer: CustomerData) => {
+    if (!customer.customerId) return;
+    const nextStatus = customer.status === "INACTIVE" ? "ACTIVE" : "INACTIVE";
+    setTogglingStatus(true);
+    try {
+      const res = await fetch("/api/customers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId: customer.customerId, status: nextStatus }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (json.success) {
+        setProfileCustomer((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+        setCustomers((prev) =>
+          prev.map((c) => (c.customerId === customer.customerId ? { ...c, status: nextStatus } : c))
+        );
+      }
+    } finally {
+      setTogglingStatus(false);
+    }
   };
 
   const handleOpenGiftModal = (customer: CustomerData) => {
@@ -358,6 +428,14 @@ export default function AdminCustomers() {
                       </td>
                       <td className="p-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenProfileModal(c)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-bold text-[11px] transition-all cursor-pointer"
+                            title="View Full Customer Profile & Order History"
+                          >
+                            👤 Profile
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleOpenGiftModal(c)}
@@ -652,6 +730,168 @@ export default function AdminCustomers() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Full Customer Profile Modal */}
+      {profileCustomer && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-stone-200 space-y-5 max-h-[90vh] overflow-y-auto">
+            {/* Header & Status */}
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#064E3B] to-[#C9A227] text-white flex items-center justify-center font-bold text-lg">
+                  {profileCustomer.name.charAt(0)}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display font-bold text-lg text-stone-900">{profileCustomer.name}</h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      profileCustomer.status === "INACTIVE" || profileCustomer.status === "BLOCKED"
+                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}>
+                      {profileCustomer.status || "ACTIVE"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                      ✓ Verified
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500 font-mono mt-0.5">
+                    {profileCustomer.customerId || "CUST"} · Joined{" "}
+                    {profileCustomer.registrationDate
+                      ? new Date(profileCustomer.registrationDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                      : "—"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={togglingStatus}
+                  onClick={() => handleToggleCustomerStatus(profileCustomer)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    profileCustomer.status === "INACTIVE"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                      : "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                  }`}
+                >
+                  {togglingStatus ? "Updating..." : profileCustomer.status === "INACTIVE" ? "Activate Account" : "Deactivate Account"}
+                </button>
+                <button type="button" onClick={() => setProfileCustomer(null)} className="text-stone-400 hover:text-stone-700 font-bold text-sm px-2 cursor-pointer">
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Key Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200">
+                <span className="text-[10px] uppercase font-bold text-stone-500 block">Total Orders</span>
+                <span className="text-lg font-bold text-stone-900">{profileOrders.length || profileCustomer.orders}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
+                <span className="text-[10px] uppercase font-bold text-emerald-800 block">Lifetime Spend</span>
+                <span className="text-lg font-bold text-[#064E3B]">₹{profileCustomer.spent.toLocaleString("en-IN")}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200">
+                <span className="text-[10px] uppercase font-bold text-amber-800 block">Avg Order Value</span>
+                <span className="text-lg font-bold text-amber-900">
+                  ₹{Math.round(profileCustomer.spent / Math.max(1, profileOrders.length || profileCustomer.orders)).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200">
+                <span className="text-[10px] uppercase font-bold text-stone-500 block">Saved Addresses</span>
+                <span className="text-lg font-bold text-stone-900">{profileCustomer.address || profileCustomer.addressLine ? 1 : 0}</span>
+              </div>
+            </div>
+
+            {/* Contact & Saved Address */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Contact & Activity</p>
+                <p><strong>Phone:</strong> <span className="font-mono">{profileCustomer.phone}</span></p>
+                <p><strong>Email:</strong> {profileCustomer.email}</p>
+                <p><strong>Credit Points:</strong> 🪙 {profileCustomer.creditPoints || 0} pts</p>
+                <p><strong>Assigned Gifts:</strong> {profileCustomer.assignedGifts?.length || 0}</p>
+              </div>
+              <div className="p-4 rounded-2xl border border-stone-200 bg-[#FAF8F1]/60 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#064E3B]">Saved Address (Home)</p>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#064E3B] text-[9px] font-bold">Default</span>
+                </div>
+                {profileCustomer.address || profileCustomer.addressLine ? (
+                  <>
+                    <p className="font-semibold text-stone-900">{profileCustomer.addressLine || profileCustomer.address}</p>
+                    {profileCustomer.areaLocality && <p className="text-stone-600">{profileCustomer.areaLocality}</p>}
+                    <p className="text-stone-600">
+                      {[profileCustomer.city, profileCustomer.state].filter(Boolean).join(", ")}
+                      {profileCustomer.pincode ? ` - ${profileCustomer.pincode}` : ""}
+                    </p>
+                    <p className="font-mono text-[11px] text-stone-500">Phone: {profileCustomer.phone}</p>
+                  </>
+                ) : (
+                  <p className="text-stone-400 italic">No saved street address yet.</p>
+                )}
+              </div>
+            </div>
+
+            {/* Order History */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                Customer Order History ({profileOrders.length})
+              </h4>
+              {loadingProfile ? (
+                <p className="text-xs text-stone-400 py-4 text-center">Loading order history...</p>
+              ) : profileOrders.length === 0 ? (
+                <p className="text-xs text-stone-400 py-4 text-center border border-dashed border-stone-200 rounded-2xl">
+                  No orders recorded for this customer yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                  {profileOrders.map((ord: any) => (
+                    <div key={ord.orderId || ord._id} className="p-3.5 rounded-2xl border border-stone-200 bg-white space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-[#064E3B]">#{ord.orderId}</span>
+                          <span className="text-stone-400 text-[11px]">
+                            {ord.createdAt ? new Date(ord.createdAt).toLocaleString("en-IN") : ""}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-bold">
+                            {ord.paymentMethod} · {ord.paymentStatus || "Pending"}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200 text-[10px] font-bold">
+                            {ord.orderStatus || "Pending"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="space-y-1 text-[11px] text-stone-600">
+                        {(ord.items || []).map((it: any, i: number) => (
+                          <div key={i} className="flex justify-between">
+                            <span>
+                              {it.productName || it.name} ({it.selectedSize || "Free"}, {it.sku || it.productId}) × {it.quantity}
+                            </span>
+                            <span className="font-semibold text-stone-800">₹{((it.price || 0) * (it.quantity || 1)).toLocaleString("en-IN")}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between pt-2 border-t border-stone-100 text-[11px]">
+                        <span className="text-stone-500">
+                          Subtotal: ₹{(ord.subtotal || ord.total || 0).toLocaleString("en-IN")} · GST: ₹{(ord.tax || 0).toLocaleString("en-IN")} ·{" "}
+                          {ord.stCourierTrackingId || ord.trackingId ? `AWB: ${ord.stCourierTrackingId || ord.trackingId}` : "Awaiting Dispatch"}
+                        </span>
+                        <span className="font-bold text-[#064E3B] text-xs">
+                          Grand Total: ₹{(ord.total || 0).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

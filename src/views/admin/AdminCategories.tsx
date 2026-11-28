@@ -28,7 +28,19 @@ export default function AdminCategories() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [formCatPriority, setFormCatPriority] = useState<number>(1);
   const [formCatShowOnHome, setFormCatShowOnHome] = useState(true);
+  const [formCatShowInNav, setFormCatShowInNav] = useState(true);
   const [formCatIsActive, setFormCatIsActive] = useState(true);
+  const [formCatDescription, setFormCatDescription] = useState("");
+  const [formDefaultFabric, setFormDefaultFabric] = useState("");
+  const [formDefaultCare, setFormDefaultCare] = useState("");
+  const [formDefaultSizes, setFormDefaultSizes] = useState("");
+  const [formDefaultProductTypes, setFormDefaultProductTypes] = useState("");
+  const [formFilterAttributes, setFormFilterAttributes] = useState("");
+  const [formTaxRate, setFormTaxRate] = useState<number>(5);
+  const [formCircleSubtitle, setFormCircleSubtitle] = useState("");
+  const [formCircleBadge, setFormCircleBadge] = useState("");
+  const [formRingHighlight, setFormRingHighlight] = useState(false);
+  const [formCodEligible, setFormCodEligible] = useState(true);
   const [formSubInput, setFormSubInput] = useState("");
   const [formSubcategories, setFormSubcategories] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -159,7 +171,19 @@ export default function AdminCategories() {
     setFormCatImage("https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800&h=1000&fit=crop&auto=format");
     setFormCatPriority(categoriesList.length + 1);
     setFormCatShowOnHome(true);
+    setFormCatShowInNav(true);
     setFormCatIsActive(true);
+    setFormCatDescription("");
+    setFormDefaultFabric("");
+    setFormDefaultCare("");
+    setFormDefaultSizes("M, L, XL, XXL");
+    setFormDefaultProductTypes("");
+    setFormFilterAttributes("");
+    setFormTaxRate(5);
+    setFormCircleSubtitle("");
+    setFormCircleBadge("");
+    setFormRingHighlight(false);
+    setFormCodEligible(true);
     setFormSubInput("");
     setFormSubcategories([]);
     setIsAddModalOpen(true);
@@ -172,7 +196,19 @@ export default function AdminCategories() {
     setFormCatImage(cat.image);
     setFormCatPriority(cat.priority ?? 0);
     setFormCatShowOnHome(cat.showOnHome !== false);
+    setFormCatShowInNav(cat.showInNav !== false);
     setFormCatIsActive(cat.isActive !== false);
+    setFormCatDescription(cat.description || "");
+    setFormDefaultFabric(cat.defaultFabric || "");
+    setFormDefaultCare(cat.defaultCare || "");
+    setFormDefaultSizes(Array.isArray(cat.defaultSizes) ? cat.defaultSizes.join(", ") : "");
+    setFormDefaultProductTypes(Array.isArray(cat.defaultProductTypes) ? cat.defaultProductTypes.join(", ") : "");
+    setFormFilterAttributes(Array.isArray(cat.filterAttributes) ? cat.filterAttributes.join(", ") : "");
+    setFormTaxRate(typeof cat.taxRate === "number" ? cat.taxRate : 5);
+    setFormCircleSubtitle(cat.subtitle || "");
+    setFormCircleBadge(cat.badge || "");
+    setFormRingHighlight(Boolean(cat.ringHighlight));
+    setFormCodEligible(cat.codEligible !== false);
     setFormSubInput("");
     setFormSubcategories(getSubcategories(cat));
     setIsAddModalOpen(true);
@@ -220,6 +256,28 @@ export default function AdminCategories() {
     }
   };
 
+  // Quick toggle for "NAV Visibility" directly from card
+  const handleToggleShowInNav = async (cat: Category) => {
+    const updatedNav = cat.showInNav === false ? true : false;
+    const res = await adminApi.saveCategory({
+      ...cat,
+      showInNav: updatedNav,
+    });
+
+    if (res.success) {
+      setToastMessage({
+        type: "success",
+        text: `"${cat.name}" navigation (NAV) is now ${updatedNav ? "VISIBLE" : "HIDDEN"}!`,
+      });
+      await refreshData();
+    } else {
+      setToastMessage({
+        type: "error",
+        text: res.error || "Failed to update NAV visibility.",
+      });
+    }
+  };
+
   // Quick toggle for "Active" status
   const handleToggleIsActive = async (cat: Category) => {
     const updatedActive = cat.isActive === false ? true : false;
@@ -259,9 +317,21 @@ export default function AdminCategories() {
       name: cleanName,
       slug: formCatSlug.trim() || cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       image: formCatImage.trim() || "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800&h=1000&fit=crop&auto=format",
+      description: formCatDescription.trim(),
       priority: Number(formCatPriority) || 0,
       showOnHome: Boolean(formCatShowOnHome),
+      showInNav: Boolean(formCatShowInNav),
       isActive: Boolean(formCatIsActive),
+      defaultFabric: formDefaultFabric.trim(),
+      defaultCare: formDefaultCare.trim(),
+      defaultSizes: formDefaultSizes.split(",").map((s) => s.trim()).filter(Boolean),
+      defaultProductTypes: formDefaultProductTypes.split(",").map((s) => s.trim()).filter(Boolean),
+      filterAttributes: formFilterAttributes.split(",").map((f) => f.trim()).filter(Boolean),
+      taxRate: Number(formTaxRate) || 5,
+      subtitle: formCircleSubtitle.trim(),
+      badge: formCircleBadge.trim(),
+      ringHighlight: Boolean(formRingHighlight),
+      codEligible: Boolean(formCodEligible),
       subcategories: subObjects,
     };
 
@@ -665,27 +735,51 @@ export default function AdminCategories() {
 
               {/* Card Controls & Subcategories */}
               <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
-                {/* Home Showcase Toggle Action */}
-                <div className="flex items-center justify-between pb-3 border-b border-stone-100 bg-stone-50 p-2.5 rounded-2xl">
-                  <div>
-                    <span className="block text-xs font-bold text-stone-800">Home Showcase</span>
-                    <span className="text-[10px] text-stone-500">
-                      {isHomeVisible ? "Visible on Home Category Browser" : "Hidden from Home Page"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleShowOnHome(cat)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      isHomeVisible ? "bg-[#064E3B]" : "bg-stone-300"
-                    }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                        isHomeVisible ? "translate-x-5" : "translate-x-0"
+                {/* Home Showcase & NAV Visibility Toggles */}
+                <div className="space-y-2 pb-3 border-b border-stone-100">
+                  <div className="flex items-center justify-between bg-stone-50 p-2.5 rounded-2xl">
+                    <div>
+                      <span className="block text-xs font-bold text-stone-800">Home Showcase</span>
+                      <span className="text-[10px] text-stone-500">
+                        {isHomeVisible ? "Visible on Home Category Browser" : "Hidden from Home Page"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleShowOnHome(cat)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        isHomeVisible ? "bg-[#064E3B]" : "bg-stone-300"
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                          isHomeVisible ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-stone-50 p-2.5 rounded-2xl">
+                    <div>
+                      <span className="block text-xs font-bold text-stone-800">Header NAV Visibility</span>
+                      <span className="text-[10px] text-stone-500">
+                        {cat.showInNav !== false ? "Shown in Top Navigation Bar" : "Hidden from Top Nav"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleShowInNav(cat)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        cat.showInNav !== false ? "bg-[#C9A227]" : "bg-stone-300"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                          cat.showInNav !== false ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -880,8 +974,8 @@ export default function AdminCategories() {
                 </div>
               </div>
 
-              {/* Home Page Showcase & Active Switches */}
-              <div className="grid grid-cols-2 gap-3 p-3 bg-stone-50 rounded-2xl border border-stone-200">
+              {/* Home Page Showcase, NAV & Active Switches */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-stone-50 rounded-2xl border border-stone-200">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -889,7 +983,17 @@ export default function AdminCategories() {
                     onChange={(e) => setFormCatShowOnHome(e.target.checked)}
                     className="w-4 h-4 rounded text-[#064E3B] focus:ring-[#C9A227] accent-[#064E3B]"
                   />
-                  <span className="text-xs font-bold text-stone-800">Show on Home Page</span>
+                  <span className="text-xs font-bold text-stone-800">Show on Home</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formCatShowInNav}
+                    onChange={(e) => setFormCatShowInNav(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#064E3B] focus:ring-[#C9A227] accent-[#064E3B]"
+                  />
+                  <span className="text-xs font-bold text-stone-800">Show in NAV</span>
                 </label>
 
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -901,6 +1005,126 @@ export default function AdminCategories() {
                   />
                   <span className="text-xs font-bold text-stone-800">Active on Store</span>
                 </label>
+              </div>
+
+              {/* Category-Level Defaults & Rules */}
+              <div className="p-4 bg-[#FAF8F1] rounded-2xl border border-[#E8E2D5] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B]">
+                    Category Defaults & Rules (Inherited by Products)
+                  </span>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-stone-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formCodEligible}
+                      onChange={(e) => setFormCodEligible(e.target.checked)}
+                      className="accent-[#064E3B]"
+                    />
+                    <span>COD Eligible</span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Default Product Types</label>
+                    <input
+                      type="text"
+                      value={formDefaultProductTypes}
+                      onChange={(e) => setFormDefaultProductTypes(e.target.value)}
+                      placeholder="e.g. Zip Model, Piping Model"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Default Sizes</label>
+                    <input
+                      type="text"
+                      value={formDefaultSizes}
+                      onChange={(e) => setFormDefaultSizes(e.target.value)}
+                      placeholder="e.g. M, L, XL, XXL"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Default Fabric</label>
+                    <input
+                      type="text"
+                      value={formDefaultFabric}
+                      onChange={(e) => setFormDefaultFabric(e.target.value)}
+                      placeholder="e.g. 100% Pure Cotton"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Default Care</label>
+                    <input
+                      type="text"
+                      value={formDefaultCare}
+                      onChange={(e) => setFormDefaultCare(e.target.value)}
+                      placeholder="e.g. Gentle cold wash"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Default GST / Tax (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={28}
+                      value={formTaxRate}
+                      onChange={(e) => setFormTaxRate(Number(e.target.value))}
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Filter Attributes</label>
+                    <input
+                      type="text"
+                      value={formFilterAttributes}
+                      onChange={(e) => setFormFilterAttributes(e.target.value)}
+                      placeholder="e.g. Zip, Feeding, 60-inch"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Circle Subtitle Hook</label>
+                    <input
+                      type="text"
+                      value={formCircleSubtitle}
+                      onChange={(e) => setFormCircleSubtitle(e.target.value)}
+                      placeholder="e.g. Starting ₹399"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-600">Circle Badge (HOT / SAVE)</label>
+                    <input
+                      type="text"
+                      value={formCircleBadge}
+                      onChange={(e) => setFormCircleBadge(e.target.value)}
+                      placeholder="e.g. HOT, Trending, SAVE"
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formRingHighlight}
+                    onChange={(e) => setFormRingHighlight(e.target.checked)}
+                    className="accent-[#C9A227]"
+                  />
+                  <span>Enable Gold Ring Halo Highlight on Category Circle</span>
+                </label>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-stone-600">Category Description</label>
+                  <input
+                    type="text"
+                    value={formCatDescription}
+                    onChange={(e) => setFormCatDescription(e.target.value)}
+                    placeholder="Short category summary for storefront & SEO"
+                    className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* Sub-Categories Builder */}

@@ -29,6 +29,7 @@ import AdminReturns from "./views/admin/AdminReturns";
 import AdminReports from "./views/admin/AdminReports";
 import AdminSettings from "./views/admin/AdminSettings";
 import AdminBookings from "./views/admin/AdminBookings";
+import AdminHeroBanners from "./views/admin/AdminHeroBanners";
 
 function NotFound() {
   return (
@@ -93,6 +94,7 @@ export const router = createBrowserRouter([
       { path: "products/new", Component: AdminProductEdit },
       { path: "products/edit/:id", Component: AdminProductEdit },
       { path: "categories", Component: AdminCategories },
+      { path: "banners", Component: AdminHeroBanners },
       { path: "inventory", Component: AdminInventory },
       { path: "orders", Component: AdminOrders },
       { path: "customers", Component: AdminCustomers },

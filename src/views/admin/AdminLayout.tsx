@@ -82,9 +82,6 @@ export default function AdminLayout() {
     total: number;
     status: string;
   } | null>(null);
-  const [roleViewMode, setRoleViewMode] = useState<"manager" | "storekeeper">(() =>
-    user?.role === "Storekeeper" || user?.role === "Inventory Admin" ? "storekeeper" : "manager"
-  );
   const knownOrdersRef = useRef<Map<string, string>>(new Map());
   const soundEnabledRef = useRef(false);
   soundEnabledRef.current = soundEnabled;
@@ -264,6 +261,7 @@ export default function AdminLayout() {
     { label: "Dashboard", path: "/admin", icon: DashboardIcon },
     { label: "Products", path: "/admin/products", icon: ProductsIcon, badge: "Live" },
     { label: "Categories", path: "/admin/categories", icon: CategoriesIcon },
+    { label: "Hero Banners", path: "/admin/banners", icon: ProductsIcon },
     { label: "Inventory", path: "/admin/inventory", icon: InventoryIcon, alert: lowStockCount > 0 ? `${lowStockCount} Low` : undefined },
     { label: "Orders", path: "/admin/orders", icon: OrdersIcon, alert: newOrdersCount > 0 ? `${newOrdersCount} New` : undefined },
     { label: "Customers", path: "/admin/customers", icon: CustomersIcon },
@@ -278,7 +276,7 @@ export default function AdminLayout() {
     { label: "Settings", path: "/admin/settings", icon: SettingsIcon },
   ];
 
-  const isStorekeeperView = roleViewMode === "storekeeper" || user?.role === "Storekeeper";
+  const isStorekeeperView = user?.role === "Storekeeper" || user?.role === "Inventory Admin";
   const navItems = isStorekeeperView
     ? allNavItems.filter((it) => ["Dashboard", "Orders", "Inventory", "Products"].includes(it.label))
     : allNavItems;
@@ -602,34 +600,6 @@ export default function AdminLayout() {
 
             {/* Header Right Actions */}
             <div className="flex items-center gap-2 sm:gap-3">
-              {/* Role Profile View Switcher (Store Manager vs Storekeeper) */}
-              {user?.role !== "Storekeeper" && (
-                <div className="hidden md:flex items-center rounded-xl border border-stone-200 bg-stone-50 p-0.5 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setRoleViewMode("manager")}
-                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                      roleViewMode === "manager"
-                        ? "bg-[#064E3B] text-white shadow-2xs"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    Store Manager
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoleViewMode("storekeeper")}
-                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                      roleViewMode === "storekeeper"
-                        ? "bg-[#C9A227] text-[#041D16] shadow-2xs"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    Storekeeper
-                  </button>
-                </div>
-              )}
-
               {/* Audio Alert Toggle */}
               <button
                 type="button"

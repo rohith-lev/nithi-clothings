@@ -8,6 +8,26 @@ import SEO from "../components/SEO";
 export default function Home() {
   const navigate = useNavigate();
   const categories = useStoreCategories();
+  const [activeHeroBanner, setActiveHeroBanner] = useState<{
+    title: string;
+    subtitle?: string;
+    badgeText?: string;
+    imageUrl: string;
+    linkTarget: string;
+    ctaLabel?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/hero-banners?activeOnly=true")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data)) {
+          const hero = json.data.find((b: any) => b.placement === "homepage_hero") || json.data[0];
+          if (hero) setActiveHeroBanner(hero);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const products = useStoreProducts();
   const activeProducts = products.filter((p) => p.status === "ACTIVE" || (!p.status && p.stock > 0));
 
@@ -133,12 +153,12 @@ export default function Home() {
         canonical="/"
       />
 
-      {/* 1. HERO SECTION (Clean Retail Design) */}
+      {/* 1. HERO SECTION (Clean Retail Design, Admin-Configurable via /admin/banners) */}
       <section className="relative min-h-[540px] lg:min-h-[640px] flex items-center overflow-hidden bg-[#041D16]">
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=1600&h=900&fit=crop&auto=format"
-            alt="Nithi Collections Everyday Pure Cotton Wear"
+            src={activeHeroBanner?.imageUrl || "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=1600&h=900&fit=crop&auto=format"}
+            alt={activeHeroBanner?.title || "Nithi Collections Everyday Pure Cotton Wear"}
             className="w-full h-full object-cover object-center scale-105 transition-transform duration-1000 ease-out"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#041D16]/95 via-[#041D16]/85 to-[#064E3B]/50" />
@@ -156,28 +176,35 @@ export default function Home() {
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 backdrop-blur-sm shadow-sm transition-transform duration-500 hover:scale-105">
               <span className="w-1.5 h-1.5 rounded-full bg-[#C9A227] animate-pulse" />
               <span className="font-nav text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.16em] text-amber-200">
-                100% Pure Combed Cotton & Everyday Wear
+                {activeHeroBanner?.badgeText || "100% Pure Combed Cotton & Everyday Wear"}
               </span>
             </div>
 
             {/* Headline */}
             <h1 className="font-hero text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-semibold leading-[1.12] text-white tracking-[-0.025em]">
-              Everyday Comfort <br />
-              <span className="font-editorial text-[#DFC15E] italic font-normal">Crafted In Pure Cotton</span>
+              {activeHeroBanner?.title ? (
+                activeHeroBanner.title
+              ) : (
+                <>
+                  Everyday Comfort <br />
+                  <span className="font-editorial text-[#DFC15E] italic font-normal">Crafted In Pure Cotton</span>
+                </>
+              )}
             </h1>
 
             {/* Supporting Copy */}
             <p className="font-body text-sm sm:text-base text-slate-200 max-w-lg leading-relaxed font-normal">
-              Shop online for premium pure cotton nighties, nursing zip nighties, cord sets, and daily ethnic wear designed for soft, breathable comfort.
+              {activeHeroBanner?.subtitle ||
+                "Shop online for premium pure cotton nighties, nursing zip nighties, cord sets, and daily ethnic wear designed for soft, breathable comfort."}
             </p>
 
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-4 pt-2">
               <Link
-                to="/shop"
+                to={activeHeroBanner?.linkTarget || "/shop"}
                 className="inline-flex items-center justify-center px-7 py-3.5 rounded-full bg-[#064E3B] text-white font-button font-semibold text-xs sm:text-[13px] tracking-[0.02em] shadow-lg hover:bg-[#0B3D2E] hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 border border-emerald-600/30"
               >
-                <span>Shop All Collections</span>
+                <span>{activeHeroBanner?.ctaLabel || "Shop All Collections"}</span>
                 <span className="ml-2">→</span>
               </Link>
               <Link

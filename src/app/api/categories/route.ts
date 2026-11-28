@@ -165,6 +165,7 @@ async function getSynchronizedCategories(activeOnly = false) {
     const catNameKey = (cat.name || "").toLowerCase().trim();
     const catSlugKey = (cat.slug || "").toLowerCase().trim();
     const dynamicTypes = Array.from(new Set([
+      ...(Array.isArray(cat.defaultProductTypes) ? cat.defaultProductTypes : []),
       ...(typeMap[catNameKey] || []),
       ...(typeMap[catSlugKey] || []),
     ]));
@@ -177,7 +178,18 @@ async function getSynchronizedCategories(activeOnly = false) {
       description: cat.description || "",
       isActive: cat.isActive !== false,
       showOnHome: cat.showOnHome !== false,
+      showInNav: cat.showInNav !== false,
       priority: typeof cat.priority === "number" ? cat.priority : 0,
+      defaultFabric: cat.defaultFabric || "",
+      defaultCare: cat.defaultCare || "",
+      defaultSizes: Array.isArray(cat.defaultSizes) ? cat.defaultSizes : [],
+      defaultProductTypes: Array.isArray(cat.defaultProductTypes) ? cat.defaultProductTypes : [],
+      filterAttributes: Array.isArray(cat.filterAttributes) ? cat.filterAttributes : [],
+      taxRate: typeof cat.taxRate === "number" ? cat.taxRate : 5,
+      subtitle: cat.subtitle || "",
+      badge: cat.badge || "",
+      ringHighlight: Boolean(cat.ringHighlight),
+      codEligible: cat.codEligible !== false,
       subcategories: Array.isArray(cat.subcategories) ? cat.subcategories : [],
       productTypes: dynamicTypes,
     };
@@ -211,7 +223,29 @@ export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
     const body = await request.json().catch(() => ({}));
-    const { id, name, slug, image, description, subcategories, isCustom, isActive, showOnHome, priority } = body;
+    const {
+      id,
+      name,
+      slug,
+      image,
+      description,
+      subcategories,
+      isCustom,
+      isActive,
+      showOnHome,
+      showInNav,
+      priority,
+      defaultFabric,
+      defaultCare,
+      defaultSizes,
+      defaultProductTypes,
+      filterAttributes,
+      taxRate,
+      subtitle,
+      badge,
+      ringHighlight,
+      codEligible,
+    } = body;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return NextResponse.json(
@@ -285,7 +319,24 @@ export async function POST(request: NextRequest) {
           isCustom: isCustom !== undefined ? Boolean(isCustom) : true,
           isActive: isActive !== undefined ? Boolean(isActive) : true,
           showOnHome: showOnHome !== undefined ? Boolean(showOnHome) : true,
+          showInNav: showInNav !== undefined ? Boolean(showInNav) : true,
           priority: typeof priority === "number" ? priority : parseInt(String(priority)) || 0,
+          defaultFabric: typeof defaultFabric === "string" ? defaultFabric.trim().slice(0, 120).replace(/[<>]/g, "") : "",
+          defaultCare: typeof defaultCare === "string" ? defaultCare.trim().slice(0, 300).replace(/[<>]/g, "") : "",
+          defaultSizes: Array.isArray(defaultSizes)
+            ? defaultSizes.map((s: any) => String(s).trim().slice(0, 30)).filter(Boolean)
+            : [],
+          defaultProductTypes: Array.isArray(defaultProductTypes)
+            ? defaultProductTypes.map((t: any) => String(t).trim().slice(0, 60)).filter(Boolean)
+            : [],
+          filterAttributes: Array.isArray(filterAttributes)
+            ? filterAttributes.map((f: any) => String(f).trim().slice(0, 60)).filter(Boolean)
+            : [],
+          taxRate: typeof taxRate === "number" ? Math.max(0, Math.min(28, taxRate)) : 5,
+          subtitle: typeof subtitle === "string" ? subtitle.trim().slice(0, 80).replace(/[<>]/g, "") : "",
+          badge: typeof badge === "string" ? badge.trim().slice(0, 20).replace(/[<>]/g, "") : "",
+          ringHighlight: Boolean(ringHighlight),
+          codEligible: codEligible !== undefined ? Boolean(codEligible) : true,
           updatedAt: new Date(),
         },
       },

@@ -597,6 +597,9 @@ export default function AdminOrders() {
                   <p className="text-[10px] text-stone-500">
                     Date: {new Date(selectedOrder.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                   </p>
+                  <p className="text-[10px] font-bold text-[#064E3B] mt-0.5">
+                    Payment: {selectedOrder.paymentMethod} ({selectedOrder.paymentStatus || "Pending"})
+                  </p>
                 </div>
               </div>
 

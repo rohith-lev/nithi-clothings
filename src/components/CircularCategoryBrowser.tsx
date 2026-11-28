@@ -452,9 +452,16 @@ export default function CircularCategoryBrowser({
                 <div
                   className={`w-22 h-22 sm:w-26 sm:h-26 rounded-full transition-all duration-300 relative ${isSelected
                     ? "p-[3px] bg-[#064E3B] shadow-lg scale-105 ring-4 ring-[#C9A227]/40 shadow-[0_0_15px_rgba(201,162,39,0.25)]"
+                    : cat.ringHighlight
+                    ? "p-[3px] bg-gradient-to-tr from-[#C9A227] to-[#064E3B] ring-2 ring-[#C9A227]/50 shadow-md hover:scale-105"
                     : "p-[2px] bg-[#FAF8F1] border-2 border-[#E8E2D5] hover:border-[#C9A227] hover:shadow-lg hover:scale-105"
                     }`}
                 >
+                  {cat.badge && (
+                    <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full bg-[#C9A227] text-[#041D16] text-[9px] font-black uppercase tracking-wider shadow-sm whitespace-nowrap">
+                      {cat.badge}
+                    </span>
+                  )}
                   <div className="w-full h-full rounded-full overflow-hidden relative bg-[#FAF8F1]">
                     <img
                       src={resolvedImg}
@@ -492,6 +499,11 @@ export default function CircularCategoryBrowser({
                 >
                   {cat.name}
                 </span>
+                {cat.subtitle && (
+                  <span className="text-[10px] text-[#5C635E] line-clamp-1 px-0.5">
+                    {cat.subtitle}
+                  </span>
+                )}
               </button>
             );
           })}

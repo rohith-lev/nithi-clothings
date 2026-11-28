@@ -108,7 +108,18 @@ export interface Category {
   isCustom?: boolean;
   isActive?: boolean;
   showOnHome?: boolean;
+  showInNav?: boolean;
   priority?: number;
+  defaultFabric?: string;
+  defaultCare?: string;
+  defaultSizes?: string[];
+  defaultProductTypes?: string[];
+  filterAttributes?: string[];
+  taxRate?: number;
+  subtitle?: string;
+  badge?: string;
+  ringHighlight?: boolean;
+  codEligible?: boolean;
 }
 
 export const CATEGORY_HIERARCHY: Record<string, { groups?: { name: string; items: string[] }[]; items?: string[] }> = {
