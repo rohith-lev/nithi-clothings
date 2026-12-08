@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Order from "@/lib/models/Order";
+import Product from "@/lib/models/Product";
 import { requireAdmin, escapeRegex } from "@/lib/auth";
 import { sendCustomerTrackingWhatsAppNotification } from "@/services/notificationService";
 import { syncOrderMilestoneForCustomer } from "@/lib/milestoneSync";
@@ -44,7 +45,41 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ success: true, data: order });
+    // Enrich line items with product category / SKU if missing on the order snapshot
+    const orderData = order as Record<string, any>;
+    const rawItems = Array.isArray(orderData.items) ? orderData.items : [];
+    const productIds = rawItems
+      .map((it: any) => String(it?.productId || "").trim())
+      .filter(Boolean);
+
+    if (productIds.length > 0) {
+      const objectIds = productIds.filter((id: string) => /^[0-9a-fA-F]{24}$/.test(id));
+      const products = await Product.find({
+        $or: [
+          { id: { $in: productIds } },
+          ...(objectIds.length > 0 ? [{ _id: { $in: objectIds } }] : []),
+        ],
+      })
+        .select("id sku category subcategory")
+        .lean();
+
+      const productMap = new Map<string, any>();
+      for (const p of products as any[]) {
+        if (p.id) productMap.set(String(p.id), p);
+        if (p._id) productMap.set(String(p._id), p);
+      }
+
+      orderData.items = rawItems.map((it: any) => {
+        const prod = productMap.get(String(it?.productId || ""));
+        return {
+          ...it,
+          sku: it.sku || prod?.sku || "",
+          category: it.category || prod?.category || "",
+        };
+      });
+    }
+
+    return NextResponse.json({ success: true, data: orderData });
   } catch (error) {
     return NextResponse.json(
       { success: false, error: (error as Error).message },

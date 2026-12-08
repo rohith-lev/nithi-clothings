@@ -18,6 +18,7 @@ import AdminDashboardHome from "./views/admin/AdminDashboardHome";
 import AdminProductsList from "./views/admin/AdminProductsList";
 import AdminProductEdit from "./views/admin/AdminProductEdit";
 import AdminOrders from "./views/admin/AdminOrders";
+import AdminOrderDetail from "./views/admin/AdminOrderDetail";
 import AdminInventory from "./views/admin/AdminInventory";
 import AdminCombos from "./views/admin/AdminCombos";
 import AdminShippingCod from "./views/admin/AdminShippingCod";
@@ -97,6 +98,7 @@ export const router = createBrowserRouter([
       { path: "banners", Component: AdminHeroBanners },
       { path: "inventory", Component: AdminInventory },
       { path: "orders", Component: AdminOrders },
+      { path: "orders/:orderId", Component: AdminOrderDetail },
       { path: "customers", Component: AdminCustomers },
       { path: "bookings", Component: AdminBookings },
       { path: "combos", Component: AdminCombos },

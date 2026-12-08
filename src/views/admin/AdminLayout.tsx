@@ -7,6 +7,8 @@ import {
   unlockAdminAudio,
   playNewOrderChime,
   playCancelAlertSound,
+  requestAdminNotificationPermission,
+  showAdminDesktopNotification,
 } from "../../utils/adminAudioAlerts";
 import {
   DashboardIcon,
@@ -72,7 +74,6 @@ export default function AdminLayout() {
   }>>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [lowStockItems, setLowStockItems] = useState<{ id: string; name: string; stock: number; thresh: number }[]>([]);
-  const [soundEnabled, setSoundEnabled] = useState(false);
   const [liveOrderAlert, setLiveOrderAlert] = useState<{
     type: "new" | "cancelled";
     orderId: string;
@@ -83,8 +84,22 @@ export default function AdminLayout() {
     status: string;
   } | null>(null);
   const knownOrdersRef = useRef<Map<string, string>>(new Map());
-  const soundEnabledRef = useRef(false);
-  soundEnabledRef.current = soundEnabled;
+
+  // Auto-unlock Web Audio & request notification permission on first user interaction anywhere in Admin
+  useEffect(() => {
+    const unlock = () => {
+      unlockAdminAudio();
+      requestAdminNotificationPermission();
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    window.addEventListener("touchstart", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("touchstart", unlock);
+    };
+  }, []);
 
   // Command Palette (Ctrl + K) State
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -160,7 +175,12 @@ export default function AdminLayout() {
               const itemsCount = Array.isArray(o.items) ? o.items.reduce((s: number, it: any) => s + (it.quantity || 1), 0) : 1;
 
               if (!prevSt) {
-                if (soundEnabledRef.current) playNewOrderChime();
+                playNewOrderChime();
+                showAdminDesktopNotification(
+                  `New Order: ${oid}`,
+                  `${o.customerName || "Customer"} (${loc}) • ${itemsCount} item${itemsCount === 1 ? "" : "s"} • ₹${Number(o.total || 0).toLocaleString("en-IN")}`,
+                  `order-new-${oid}`
+                );
                 setLiveOrderAlert({
                   type: "new",
                   orderId: oid,
@@ -172,7 +192,12 @@ export default function AdminLayout() {
                 });
                 break;
               } else if (prevSt !== "Cancelled" && st === "Cancelled") {
-                if (soundEnabledRef.current) playCancelAlertSound();
+                playCancelAlertSound();
+                showAdminDesktopNotification(
+                  `Order Cancelled: ${oid}`,
+                  `${o.customerName || "Customer"} (${loc}) • ₹${Number(o.total || 0).toLocaleString("en-IN")}`,
+                  `order-cancel-${oid}`
+                );
                 setLiveOrderAlert({
                   type: "cancelled",
                   orderId: oid,
@@ -229,8 +254,9 @@ export default function AdminLayout() {
   }, [location.pathname, isAuthenticated]);
 
   const handleNavClick = (e: React.MouseEvent, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
     if (isDirty) {
-      e.preventDefault();
       setPendingNavigation(path);
       setShowUnsavedModal(true);
     } else {
@@ -479,9 +505,9 @@ export default function AdminLayout() {
                   ? location.pathname === "/admin"
                   : location.pathname.startsWith(item.path);
               return (
-                <a
+                <Link
                   key={item.path}
-                  href={item.path}
+                  to={item.path}
                   onClick={(e) => handleNavClick(e, item.path)}
                   className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all ${
                     isActive
@@ -506,7 +532,7 @@ export default function AdminLayout() {
                       {item.badge}
                     </span>
                   )}
-                </a>
+                </Link>
               );
             })}
           </nav>
@@ -600,26 +626,19 @@ export default function AdminLayout() {
 
             {/* Header Right Actions */}
             <div className="flex items-center gap-2 sm:gap-3">
-              {/* Audio Alert Toggle */}
+              {/* Always-On Audio & Notification Status / Test Button */}
               <button
                 type="button"
                 onClick={() => {
-                  const next = !soundEnabled;
-                  if (next) {
-                    unlockAdminAudio();
-                    playNewOrderChime();
-                  }
-                  setSoundEnabled(next);
+                  unlockAdminAudio();
+                  requestAdminNotificationPermission();
+                  playNewOrderChime();
                 }}
-                className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  soundEnabled
-                    ? "bg-emerald-50 border-emerald-300 text-[#064E3B]"
-                    : "bg-stone-50 border-stone-200 text-stone-600 hover:border-[#C9A227]"
-                }`}
-                title="Toggle real-time audio alerts for new orders & cancellations"
+                className="px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-emerald-50 border-emerald-300 text-[#064E3B] hover:bg-emerald-100"
+                title="Real-time audio & desktop notifications are always on (click to test sound)"
               >
-                <span>{soundEnabled ? "🔊" : "🔇"}</span>
-                <span className="hidden sm:inline">{soundEnabled ? "Sound On" : "Sound Off"}</span>
+                <span>🔊</span>
+                <span className="hidden sm:inline">Sound On</span>
               </button>
 
               {/* Mobile Navbar Customizer Button */}

@@ -112,7 +112,7 @@ export default function ProductCard({ product }: Props) {
   return (
     <>
       <div
-        className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E8E2D5] bg-[#FFFFFF] font-body transition-all duration-300 hover:border-[#C9A227] hover:shadow-[0_0_22px_rgba(201,162,39,0.28)] focus-within:border-[#C9A227] focus-within:shadow-[0_0_22px_rgba(201,162,39,0.28)] shadow-xs"
+        className="group relative flex flex-col overflow-hidden rounded-2xl bg-[#FFFFFF] font-body transition-all duration-300 hover:shadow-[0_0_22px_rgba(201,162,39,0.22)]"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
@@ -157,15 +157,6 @@ export default function ProductCard({ product }: Props) {
               />
             )}
           </Link>
-
-          {/* Offer Badge Only (Showing just the number followed by %) */}
-          {dynamicDiscount > 0 && (
-            <div className="pointer-events-none absolute left-2 top-2 sm:left-2.5 sm:top-2.5 z-10">
-              <span className="rounded-full border border-[#C9A227]/40 bg-[#064E3B] px-2 py-0.5 sm:px-2.5 text-[9px] sm:text-[10px] font-semibold text-[#FAF8F1] shadow-2xs font-sans tracking-wide">
-                {dynamicDiscount}%
-              </span>
-            </div>
-          )}
 
           {/* Plain Heart-Shaped Like Button (no circular wrapper) */}
           <button
@@ -218,38 +209,64 @@ export default function ProductCard({ product }: Props) {
           )}
         </div>
 
-        {/* Product Details & Bottom Bar (Refined Pretendard & SUIT text) */}
-        <div className="flex flex-col justify-between flex-1 bg-[#FFFFFF] p-2.5 sm:p-3 rounded-b-2xl font-body">
+        {/* Product Details & Bottom Bar */}
+        <div className="flex flex-col justify-between flex-1 bg-[#FFFFFF] p-2 sm:p-2.5 rounded-b-2xl font-body">
           <div className="mb-1.5">
+            {/* Stock Status + Quick View Trigger */}
+            <div className="flex items-center justify-between gap-1.5 mb-1">
+              {isOutOfStock ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md">
+                  Sold Out
+                </span>
+              ) : sizeStock > 0 && sizeStock <= 5 ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
+                  Only {sizeStock} left
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md">
+                  In Stock
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={handleOpenQuickView}
+                className="sm:hidden text-[10px] font-semibold text-[#064E3B] underline underline-offset-2 cursor-pointer"
+              >
+                Quick View
+              </button>
+            </div>
+
             <Link to={`/product/${product.id}`} className="block group/title cursor-pointer">
-              <h3 className="font-product line-clamp-1 text-xs sm:text-[13.5px] font-medium leading-snug text-[#171A18] transition-colors group-hover/title:text-[#064E3B] tracking-[-0.01em]">
+              <h3 className="font-product line-clamp-2 text-[13px] sm:text-[15px] font-semibold leading-snug text-[#171A18] transition-colors group-hover/title:text-[#064E3B] tracking-[-0.01em]">
                 {product.name}
               </h3>
             </Link>
+
             {boughtLabel && (
-              <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-[#5C635E]">
+              <p className="mt-1 text-[10px] sm:text-[11px] font-medium text-[#5C635E]">
                 {boughtLabel}
               </p>
             )}
           </div>
 
-          {/* Bottom Row: On mobile, Price + Star Rating on one line & full-width button below; on desktop, Price + Star Rating on LEFT, Add to Cart on RIGHT */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-1.5 pt-1.5 border-t border-slate-100 mt-auto">
+          {/* Bottom Row: Price, Discount & Star Rating + Add to Cart */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-1.5 pt-2 border-t border-slate-100 mt-auto">
             {/* Price & Inline Star Rating */}
             <Link to={`/product/${product.id}`} className="flex flex-col cursor-pointer min-w-0">
               <div className="flex items-center justify-between sm:justify-start gap-1.5 flex-nowrap">
-                <div className="flex items-baseline gap-1 min-w-0">
-                  <span className="font-price text-xs sm:text-[14px] font-bold text-[#064E3B] tracking-[-0.02em] whitespace-nowrap">
+                <div className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
+                  <span className="font-price text-sm sm:text-base font-bold text-[#064E3B] tracking-[-0.02em] whitespace-nowrap">
                     ₹{effectiveFinalPrice.toLocaleString("en-IN")}
                   </span>
                   {basePrice > effectiveFinalPrice && (
-                    <span className="font-price text-[10px] font-normal text-slate-400 line-through whitespace-nowrap">
+                    <span className="font-price text-[11px] font-normal text-slate-400 line-through whitespace-nowrap">
                       ₹{basePrice.toLocaleString("en-IN")}
                     </span>
                   )}
                 </div>
                 <span
-                  className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold text-[#C9A227] shrink-0 whitespace-nowrap bg-[#FAF8F1] sm:bg-transparent px-1.5 py-0.5 sm:p-0 rounded-md border border-[#E8E2D5]/70 sm:border-0"
+                  className="inline-flex items-center gap-0.5 text-[10.5px] sm:text-[11px] font-semibold text-[#C9A227] shrink-0 whitespace-nowrap bg-[#FAF8F1] sm:bg-transparent px-1.5 py-0.5 sm:p-0 rounded-md border border-[#E8E2D5]/70 sm:border-0"
                   aria-label={`Rated ${ratingVal.toFixed(1)} out of 5`}
                 >
                   <svg className="w-3 h-3 fill-[#C9A227]" viewBox="0 0 20 20">
@@ -258,11 +275,6 @@ export default function ProductCard({ product }: Props) {
                   <span className="text-[#171A18]">{ratingVal.toFixed(1)}</span>
                 </span>
               </div>
-              {product.stock > 0 && product.stock <= 5 && (
-                <span className="font-body text-[8px] font-medium text-amber-700 mt-0.5">
-                  Only {product.stock} left
-                </span>
-              )}
             </Link>
 
             {/* Add to Cart Button (Full-width on mobile, Right-aligned on desktop) */}

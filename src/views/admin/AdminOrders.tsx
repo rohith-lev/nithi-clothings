@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router";
 import type { OrderRecord } from "../../types/store";
 import { adminApi } from "../../services/api";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../../components/admin/AdminIcons";
 
 export default function AdminOrders() {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -32,6 +34,7 @@ export default function AdminOrders() {
   const [savingTracking, setSavingTracking] = useState(false);
   const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
+  const trackingInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     try {
@@ -83,6 +86,8 @@ export default function AdminOrders() {
           status: o.orderStatus || o.status || "Pending",
           paymentMethod: o.paymentMethod || "COD",
           shippingState: o.shippingState || "Tamil Nadu",
+          shippingCity: o.shippingCity || "",
+          shippingPincode: o.shippingPincode || "",
           shippingAddress: o.shippingAddress || "",
           courierName: o.courierName || "ST Courier",
           trackingId: o.trackingId || o.stCourierTrackingId || "",
@@ -165,17 +170,31 @@ export default function AdminOrders() {
   };
 
   const handleUpdateStatus = async (orderId: string, newStatus: OrderRecord["status"]) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+    );
     try {
       await adminApi.updateOrderStatus(orderId, newStatus);
     } catch (e) {
       console.warn("Update status error:", e);
     }
 
-    await loadOrders();
-    if (selectedOrder && selectedOrder.id === orderId) {
+    const existing = orders.find((o) => o.id === orderId);
+    if (newStatus === "Confirmed" || newStatus === "Shipped") {
+      if (existing) {
+        const updated = { ...existing, status: newStatus };
+        setSelectedOrder(updated);
+        setOrderStatusInput(newStatus);
+        setTimeout(() => {
+          trackingInputRef.current?.focus();
+        }, 120);
+      }
+    } else if (selectedOrder && selectedOrder.id === orderId) {
       setSelectedOrder({ ...selectedOrder, status: newStatus });
       setOrderStatusInput(newStatus);
     }
+
+    await loadOrders();
     showToast(`Order #${orderId} status changed to "${newStatus}"`);
   };
 
@@ -318,16 +337,16 @@ export default function AdminOrders() {
       {/* Orders Table */}
       <div className="bg-white rounded-3xl border border-stone-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-[11px]">
             <thead className="bg-stone-50/80 border-b border-stone-200 text-stone-500 uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="p-4">Order ID</th>
-                <th className="p-4">Customer Details</th>
-                <th className="p-4">Items & Dresses</th>
-                <th className="p-4">Amount Due</th>
-                <th className="p-4">Payment Method</th>
-                <th className="p-4">Fulfillment Stage</th>
-                <th className="p-4 text-right">Invoice</th>
+                <th className="p-3">Order ID</th>
+                <th className="p-3">Customer Details</th>
+                <th className="p-3">Items & Dresses</th>
+                <th className="p-3">Amount Due</th>
+                <th className="p-3">Payment Method</th>
+                <th className="p-3">Fulfillment Stage</th>
+                <th className="p-3 text-right">Invoice</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -339,11 +358,19 @@ export default function AdminOrders() {
                 </tr>
               ) : (
                 filteredOrders.map((o) => (
-                  <tr key={o.id} className="hover:bg-stone-50/80 transition-colors">
-                    <td className="p-4 font-bold text-stone-900 font-mono">
+                  <tr
+                    key={o.id}
+                    onClick={() => navigate(`/admin/orders/${encodeURIComponent(o.id)}`)}
+                    className="hover:bg-stone-50/80 transition-colors cursor-pointer"
+                  >
+                    <td className="p-3 font-bold text-stone-900 font-mono">
                       <button
-                        onClick={() => setSelectedOrder(o)}
-                        className="text-[#064E3B] hover:text-[#C9A227] hover:underline transition-colors font-bold"
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/admin/orders/${encodeURIComponent(o.id)}`);
+                        }}
+                        className="text-[#064E3B] hover:text-[#C9A227] hover:underline transition-colors font-bold text-[11px] cursor-pointer"
                       >
                         {o.id}
                       </button>
@@ -351,18 +378,21 @@ export default function AdminOrders() {
                         {new Date(o.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
                       </div>
                     </td>
-                    <td className="p-4">
-                      <div className="font-bold text-stone-900">{o.customerName}</div>
-                      <div className="text-[11px] text-stone-500">{o.customerPhone} • <span className="font-semibold text-stone-700">{o.shippingState}</span></div>
+                    <td className="p-3 max-w-[230px]">
+                      <div className="font-bold text-stone-900 text-[11px]">{o.customerName}</div>
+                      <div className="text-[10px] text-stone-600 font-mono">{o.customerPhone}</div>
+                      <div className="text-[10px] text-stone-500 leading-snug mt-0.5 line-clamp-2">
+                        {[o.shippingAddress, (o as any).shippingCity, o.shippingState, (o as any).shippingPincode].filter(Boolean).join(", ")}
+                      </div>
                     </td>
-                    <td className="p-4 text-stone-700">
-                      <span className="font-semibold">{o.items.length} item(s)</span>
-                      <div className="text-[10px] text-stone-400 truncate max-w-[180px]">
+                    <td className="p-3 text-stone-700">
+                      <span className="font-semibold text-[11px]">{o.items.length} item(s)</span>
+                      <div className="text-[10px] text-stone-400 truncate max-w-[160px]">
                         {o.items.map((i) => i.productName).join(", ")}
                       </div>
                     </td>
-                    <td className="p-4">
-                      <div className="font-bold text-stone-900 text-sm">
+                    <td className="p-3">
+                      <div className="font-bold text-stone-900 text-xs">
                         ₹{o.total.toLocaleString("en-IN")}
                       </div>
                       <div className="text-[10px] text-stone-500 space-y-0.5">
@@ -387,7 +417,7 @@ export default function AdminOrders() {
                         {o.paymentMethod}
                       </span>
                     </td>
-                    <td className="p-4">
+                    <td className="p-4" onClick={(e) => e.stopPropagation()}>
                       <select
                         value={o.status}
                         onChange={(e) => handleUpdateStatus(o.id, e.target.value as any)}
@@ -402,16 +432,18 @@ export default function AdminOrders() {
                         <option value="Cancelled">Cancelled</option>
                       </select>
                     </td>
-                    <td className="p-4 text-right">
+                    <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-2">
                         <button
+                          type="button"
                           onClick={() => setSelectedOrder(o)}
-                          className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-[#041D16] hover:text-[#DFC15E] text-stone-700 font-bold text-xs transition-all inline-flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-[#041D16] hover:text-[#DFC15E] text-stone-700 font-bold text-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <EyeIcon size={14} />
                           <span>Slip</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDeleteOrder(o.id)}
                           className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/60 transition-all cursor-pointer"
                           title="Delete order"
@@ -507,6 +539,7 @@ export default function AdminOrders() {
                 <div>
                   <label className="block text-[11px] font-semibold text-stone-700 mb-1">Tracking ID / AWB Number *</label>
                   <input
+                    ref={trackingInputRef}
                     type="text"
                     value={trackingIdInput}
                     onChange={(e) => setTrackingIdInput(e.target.value)}
@@ -627,6 +660,7 @@ export default function AdminOrders() {
                   <p className="font-bold text-stone-900 text-xs">{selectedOrder.customerName}</p>
                   <p className="text-[11px] text-stone-700 leading-relaxed">
                     {selectedOrder.shippingAddress}
+                    {[selectedOrder.shippingAddress, (selectedOrder as any).shippingCity, selectedOrder.shippingState, (selectedOrder as any).shippingPincode].filter(Boolean).join(", ")}
                   </p>
                   <p className="text-[11px] font-bold text-stone-900 font-mono">
                     Phone: {selectedOrder.customerPhone}
@@ -643,6 +677,23 @@ export default function AdminOrders() {
                 <div>
                   <span className="text-stone-500">Tracking / AWB: </span>
                   <strong className="text-stone-900">{selectedOrder.trackingId || trackingIdInput || "Not assigned"}</strong>
+                  {selectedOrder.trackingId || trackingIdInput ? (
+                    <a
+                      href={
+                        selectedOrder.trackingUrl ||
+                        `https://stcourier.com/track-consignment?awb=${encodeURIComponent(
+                          selectedOrder.trackingId || trackingIdInput
+                        )}`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[#064E3B] underline font-bold"
+                    >
+                      {selectedOrder.trackingId || trackingIdInput}
+                    </a>
+                  ) : (
+                    <strong className="text-stone-400">Not assigned</strong>
+                  )}
                 </div>
                 <div>
                   <span className="text-stone-500">Payment: </span>
