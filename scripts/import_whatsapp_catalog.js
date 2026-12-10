@@ -246,17 +246,21 @@ if (productsExportRegex.test(productsFileContent)) {
 }
 
 // 2. Insert / Upsert into MongoDB
-const MONGO_URI =
-  process.env.MONGODB_URI ||
-  'mongodb://nithicollection2026_db_user:Nithi%402026@ac-qiaedoa-shard-00-00.cibj19h.mongodb.net:27017,ac-qiaedoa-shard-00-01.cibj19h.mongodb.net:27017,ac-qiaedoa-shard-00-02.cibj19h.mongodb.net:27017/nithi_collection?ssl=true&replicaSet=atlas-y2ds45-shard-0&authSource=admin&retryWrites=true&w=majority';
+const MONGO_URI = process.env.MONGODB_URI;
+if (!MONGO_URI) {
+  throw new Error('MONGODB_URI environment variable is not set.');
+}
+
+const isSelfSignedTls =
+  MONGO_URI.startsWith('mongodb://') && MONGO_URI.includes('tls=true');
 
 async function importToMongo() {
-  console.log('Connecting to MongoDB Atlas...');
+  console.log('Connecting to MongoDB...');
   try {
     await mongoose.connect(MONGO_URI, {
       bufferCommands: false,
       serverSelectionTimeoutMS: 15000,
-      dbName: 'nithi_collection',
+      ...(isSelfSignedTls ? { tlsAllowInvalidCertificates: true } : {}),
     });
     console.log('Connected to MongoDB successfully!');
 
