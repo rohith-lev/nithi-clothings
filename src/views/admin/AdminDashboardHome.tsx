@@ -954,7 +954,11 @@ export default function AdminDashboardHome() {
                     setPurgingTarget("audit");
                     const res = await adminApi.clearAuditLogs();
                     setPurgingTarget(null);
-                    setPurgeFeedback(res.message || "Audit logs cleared.");
+                    setPurgeFeedback(
+                      res.success
+                        ? res.message || "Audit logs cleared."
+                        : `Error: ${res.error || "Failed to clear audit logs."}`
+                    );
                     loadMetrics();
                   }
                 }}

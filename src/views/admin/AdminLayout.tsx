@@ -446,8 +446,8 @@ export default function AdminLayout() {
             <Link to="/admin" className="flex items-center gap-3 group">
               <div className="w-11 h-11 rounded-xl bg-white p-0.5 shadow-md shadow-[#C9A227]/20 border border-[#C9A227]/50 group-hover:scale-105 transition-transform overflow-hidden shrink-0">
                 <img
-                  src="/nithi-logo.png"
-                  alt="Nithi Collection Logo"
+                  src="/nithi-logo.jpg"
+                  alt="Nithi Collections Logo"
                   className="w-full h-full object-contain"
                 />
               </div>

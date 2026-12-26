@@ -9,8 +9,22 @@ export async function GET(request: NextRequest) {
 
   try {
     await connectToDatabase();
-    const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(200).lean();
-    return NextResponse.json({ success: true, data: logs });
+    const { searchParams } = new URL(request.url);
+    const targetType = (searchParams.get("targetType") || "").trim().toUpperCase();
+    const filter = targetType && targetType !== "ALL" ? { targetType } : {};
+
+    const [logs, totalCount, filteredCount] = await Promise.all([
+      AuditLog.find(filter).sort({ createdAt: -1 }).limit(200).lean(),
+      AuditLog.countDocuments({}),
+      AuditLog.countDocuments(filter),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      data: logs,
+      totalCount,
+      filteredCount,
+    });
   } catch (error) {
     return NextResponse.json(
       { success: false, error: (error as Error).message },
@@ -32,21 +46,32 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get("id") || body.id;
 
     if (all || id === "all") {
-      const confirmToken = searchParams.get("confirm") || body.confirm;
-      if (confirmToken !== "CONFIRM_CLEAR_AUDIT_LOGS" || user?.role !== "Super Admin") {
+      if (user?.role !== "Super Admin") {
         return NextResponse.json(
           {
             success: false,
-            error: "Clearing all audit logs requires Super Admin privileges and explicit confirmation (confirm: 'CONFIRM_CLEAR_AUDIT_LOGS').",
+            error: `Forbidden: Clearing all audit logs requires Super Admin privileges (your role: ${user?.role || "unknown"}).`,
           },
           { status: 403 }
         );
       }
+
+      const confirmToken = searchParams.get("confirm") || body.confirm;
+      if (confirmToken !== "CONFIRM_CLEAR_AUDIT_LOGS") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Confirmation required: pass confirm='CONFIRM_CLEAR_AUDIT_LOGS' to clear all audit logs.",
+          },
+          { status: 400 }
+        );
+      }
+
       const res = await AuditLog.deleteMany({});
       return NextResponse.json({
         success: true,
-        message: `All ${res.deletedCount} audit logs cleared successfully`,
-        data: { deletedCount: res.deletedCount },
+        message: `All ${res.deletedCount} audit log(s) cleared successfully.`,
+        data: { deletedCount: res.deletedCount, totalCount: 0 },
       });
     }
 

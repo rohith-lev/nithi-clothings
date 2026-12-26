@@ -195,6 +195,45 @@ export interface ReturnCounts {
   totalLedgerAmount: number;
 }
 
+export type PaymentTransactionStatus =
+  | "SUCCESS"
+  | "PENDING_DELIVERY"
+  | "PENDING"
+  | "FAILED"
+  | "REFUNDED"
+  | "DELETED";
+
+export interface PaymentTransaction {
+  id: string;
+  orderId: string;
+  customer: string;
+  method: string;
+  amount: number;
+  status: PaymentTransactionStatus;
+  previousStatus?: string;
+  reference?: string;
+  date?: string;
+  notes?: string;
+  isDeleted?: boolean;
+  deletedAt?: string | null;
+  archivedAt?: string | null;
+  deletedBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PaymentCounts {
+  active: number;
+  archived: number;
+  total: number;
+  totalActiveAmount: number;
+  totalArchivedAmount: number;
+  totalLedgerAmount: number;
+  totalSettled: number;
+  codAdvancesCollected: number;
+  pendingCodBalance: number;
+}
+
 export interface AuditLog {
   id: string;
   adminName: string;
@@ -207,6 +246,7 @@ export interface AuditLog {
     | "SHIPPING"
     | "COD"
     | "ORDER"
+    | "PAYMENT"
     | "RETURN"
     | "REFUND"
     | "EXCHANGE"

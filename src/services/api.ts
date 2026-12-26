@@ -13,6 +13,8 @@ import type {
   ReturnRecord,
   ReturnRecordType,
   ReturnCounts,
+  PaymentTransaction,
+  PaymentCounts,
 } from "../types/store";
 import {
   calculateSellingFromMrpDiscount,
@@ -831,15 +833,50 @@ export const adminApi = {
     const res = await apiFetch<AuditLog[]>("/api/audit-logs");
     return res.success && Array.isArray(res.data) ? res.data : [];
   },
-  async clearAuditLogs(): Promise<ApiResponse<{ count: number }>> {
-    const res = await apiFetch<any>("/api/audit-logs?all=true", {
-      method: "DELETE",
-    });
+  async getAuditLogsWithMeta(targetType?: string): Promise<{
+    success: boolean;
+    data: AuditLog[];
+    totalCount: number;
+    filteredCount: number;
+    error?: string;
+  }> {
+    const params = new URLSearchParams();
+    if (targetType && targetType !== "all") params.set("targetType", targetType);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    const res = await apiFetch<AuditLog[]>(`/api/audit-logs${qs}`);
+    const list = res.success && Array.isArray(res.data) ? res.data : [];
+    const totalCount =
+      typeof (res as any).totalCount === "number" ? (res as any).totalCount : list.length;
+    const filteredCount =
+      typeof (res as any).filteredCount === "number" ? (res as any).filteredCount : list.length;
     return {
       success: res.success,
-      data: { count: res.data?.deletedCount || 0 },
-      message: res.message || "Audit logs cleared successfully.",
+      data: list,
+      totalCount,
+      filteredCount,
       error: res.error,
+    };
+  },
+  async clearAuditLogs(
+    confirmToken: string = "CONFIRM_CLEAR_AUDIT_LOGS"
+  ): Promise<ApiResponse<{ count: number; totalCount: number }>> {
+    const encoded = encodeURIComponent(confirmToken);
+    const res = await apiFetch<{ deletedCount?: number; totalCount?: number }>(
+      `/api/audit-logs?all=true&confirm=${encoded}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true, confirm: confirmToken }),
+      }
+    );
+    return {
+      success: res.success,
+      data: {
+        count: res.data?.deletedCount ?? 0,
+        totalCount: res.data?.totalCount ?? 0,
+      },
+      message: res.success ? res.message || "Audit logs cleared successfully." : undefined,
+      error: res.error || (!res.success ? "Failed to clear audit logs." : undefined),
     };
   },
 
@@ -923,6 +960,78 @@ export const adminApi = {
         body: JSON.stringify({ all: true }),
       }
     ) as Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: ReturnCounts }>;
+  },
+
+  // 11c. PAYMENTS & FINANCIAL SETTLEMENT (Soft-Delete / Archive)
+  async getPayments(options?: {
+    view?: "active" | "archived" | "all";
+    method?: "all" | "upi" | "cod";
+  }): Promise<{
+    success: boolean;
+    data: PaymentTransaction[];
+    counts: PaymentCounts;
+    error?: string;
+  }> {
+    const params = new URLSearchParams();
+    params.set("view", options?.view || "active");
+    if (options?.method && options.method !== "all") params.set("method", options.method);
+    const res = await apiFetch<PaymentTransaction[]>(`/api/payments?${params.toString()}`);
+    const counts: PaymentCounts = (res as any).counts || {
+      active: 0,
+      archived: 0,
+      total: 0,
+      totalActiveAmount: 0,
+      totalArchivedAmount: 0,
+      totalLedgerAmount: 0,
+      totalSettled: 0,
+      codAdvancesCollected: 0,
+      pendingCodBalance: 0,
+    };
+    return {
+      success: res.success,
+      data: res.success && Array.isArray(res.data) ? res.data : [],
+      counts,
+      error: res.error,
+    };
+  },
+  async createPayment(payload: {
+    id?: string;
+    orderId: string;
+    customer: string;
+    method: string;
+    amount: number;
+    status?: PaymentTransaction["status"];
+    reference?: string;
+    notes?: string;
+  }): Promise<ApiResponse<PaymentTransaction> & { counts?: PaymentCounts }> {
+    return apiFetch<PaymentTransaction>("/api/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }) as Promise<ApiResponse<PaymentTransaction> & { counts?: PaymentCounts }>;
+  },
+  async restorePayment(id: string): Promise<ApiResponse<PaymentTransaction> & { counts?: PaymentCounts }> {
+    return apiFetch<PaymentTransaction>("/api/payments", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action: "restore" }),
+    }) as Promise<ApiResponse<PaymentTransaction> & { counts?: PaymentCounts }>;
+  },
+  async softDeletePayment(id: string): Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: PaymentCounts }> {
+    return apiFetch<{ archivedCount: number; ids: string[]; deletedAt: string | null }>(
+      `/api/payments?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    ) as Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: PaymentCounts }>;
+  },
+  async softDeleteAllPayments(): Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: PaymentCounts }> {
+    return apiFetch<{ archivedCount: number; ids: string[]; deletedAt: string | null }>(
+      "/api/payments?all=true",
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      }
+    ) as Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: PaymentCounts }>;
   },
 
   // 12. VARIANTS

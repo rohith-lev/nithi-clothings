@@ -81,7 +81,12 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon.png", type: "image/png", sizes: "256x256" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/favicon.png",
   },
   verification: {
     google: "google-site-verification-token", // User can replace with their Search Console token
@@ -98,7 +103,7 @@ const structuredData = {
       "@id": `${siteUrl}/#store`,
       name: "Nithi Collections",
       url: siteUrl,
-      logo: `${siteUrl}/favicon.ico`,
+      logo: `${siteUrl}/nithi-logo.jpg`,
       image: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=1200&h=630&fit=crop&q=85",
       description: "Premium pure cotton nighties, feeding zip nighties, and ethnic loungewear handcrafted for women.",
       priceRange: "₹₹",
