@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Order from "@/lib/models/Order";
+import { resolveProductPricing } from "@/lib/pricing";
 import Product from "@/lib/models/Product";
 import Customer from "@/lib/models/Customer";
 import InventoryTransaction from "@/lib/models/InventoryTransaction";
@@ -227,17 +228,15 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Check if size option price is available
-      const sizeOption = Array.isArray(product.sizeOptions)
-        ? product.sizeOptions.find((so: any) => so.size && so.size.toLowerCase() === selectedSize.toLowerCase())
-        : null;
-
-      const basePrice = sizeOption?.price ? Number(sizeOption.price) : Number(product.price || 0);
-      const disc = Number(product.discount || 0);
-      const authenticUnitPrice = disc > 0
-        ? Math.max(0, Math.round(basePrice * (1 - disc / 100)))
-        : basePrice;
-      const authenticMrp = sizeOption?.mrp ? Number(sizeOption.mrp) : Number(product.mrp || basePrice);
+      const selectedType = sanitizeString(item.selectedType || item.type || "", 60);
+      // Resolve authoritative selling price & MRP (productType > sizeOption > product)
+      // NEVER apply product.discount on top of selling price.
+      const resolvedPricing = resolveProductPricing(product, {
+        selectedSize,
+        selectedType,
+      });
+      const authenticUnitPrice = resolvedPricing.sellingPrice;
+      const authenticMrp = resolvedPricing.mrp;
 
       const itemSubtotal = authenticUnitPrice * quantity;
       serverCalculatedSubtotal += itemSubtotal;

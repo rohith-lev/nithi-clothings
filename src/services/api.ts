@@ -10,7 +10,15 @@ import type {
   Category,
   AuditLog,
   SizeOption,
+  ReturnRecord,
+  ReturnRecordType,
+  ReturnCounts,
 } from "../types/store";
+import {
+  calculateSellingFromMrpDiscount,
+  normalizePricing,
+  normalizeProductPricingFields,
+} from "../lib/pricing";
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -226,11 +234,16 @@ export const adminApi = {
     if (!productData.category) {
       fieldErrors.category = "Category must be selected.";
     }
-    if (productData.price === undefined || Number(productData.price) < 0) {
-      fieldErrors.price = "Price must be a non-negative number.";
+    if (productData.price === undefined || !Number.isFinite(Number(productData.price)) || Number(productData.price) < 0) {
+      fieldErrors.price = "Selling price must be a non-negative number.";
     }
-    if (productData.discount !== undefined && (Number(productData.discount) < 0 || Number(productData.discount) > 100)) {
-      fieldErrors.discount = "Discount must be between 0 and 100%.";
+    if (productData.mrp !== undefined && (!Number.isFinite(Number(productData.mrp)) || Number(productData.mrp) < 0)) {
+      fieldErrors.mrp = "MRP must be a non-negative number.";
+    }
+    const rawMrpCheck = Number(productData.mrp);
+    const rawPriceCheck = Number(productData.price);
+    if (Number.isFinite(rawMrpCheck) && rawMrpCheck > 0 && Number.isFinite(rawPriceCheck) && rawPriceCheck > rawMrpCheck) {
+      fieldErrors.price = `Selling price (₹${rawPriceCheck}) cannot exceed MRP (₹${rawMrpCheck}).`;
     }
     if (productData.stock === undefined || Number(productData.stock) < 0) {
       fieldErrors.stock = "Stock quantity cannot be negative.";
@@ -244,12 +257,12 @@ export const adminApi = {
       };
     }
 
-    const basePrice = Number(productData.price) || 0;
-    const discount = Number(productData.discount) || 0;
-    const mrp = Number(productData.mrp) || basePrice;
-    const finalPrice = discount > 0 
-      ? Math.max(0, Math.round(basePrice - (basePrice * discount / 100))) 
-      : basePrice;
+    // Single source of truth: never double-discount `price`; `finalPrice` === `price`.
+    const normalizedPricing = normalizeProductPricingFields(productData);
+    const basePrice = normalizedPricing.price;
+    const mrp = normalizedPricing.mrp;
+    const discount = normalizedPricing.discount;
+    const finalPrice = normalizedPricing.finalPrice;
 
     const stock = Number(productData.stock) || 0;
     const status = stock === 0 && productData.status === "ACTIVE" ? "OUT OF STOCK" : productData.status || "ACTIVE";
@@ -260,7 +273,7 @@ export const adminApi = {
     const coverImage = productData.coverImage || (existingImages.length > 0 ? existingImages[0] : "");
 
     const fullProduct: Partial<Product> & { id: string } = {
-      ...productData,
+      ...normalizedPricing,
       id: productData.id,
       name: productData.name!.trim(),
       code,
@@ -272,7 +285,7 @@ export const adminApi = {
       mrp,
       discount,
       finalPrice,
-      discountType: productData.discountType || "percentage",
+      discountType: "percentage",
       discountValue: discount,
       images: existingImages.length > 0 ? existingImages : [
         "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800&h=1000&fit=crop&auto=format"
@@ -452,6 +465,7 @@ export const adminApi = {
     productId: string,
     updates: {
       price?: number;
+      mrp?: number;
       discount?: number;
       stock?: number;
       sizes?: string[];
@@ -472,28 +486,49 @@ export const adminApi = {
       return { success: false, error: "Stock cannot be negative" };
     }
     if (updates.price !== undefined && updates.price <= 0) {
-      return { success: false, error: "Price must be positive" };
+      return { success: false, error: "Selling price must be positive" };
+    }
+    if (updates.mrp !== undefined && updates.mrp <= 0) {
+      return { success: false, error: "MRP must be positive" };
     }
     if (updates.discount !== undefined && (updates.discount < 0 || updates.discount > 100)) {
       return { success: false, error: "Discount must be between 0 and 100%" };
     }
 
-    if (updates.price !== undefined) {
-      product.price = Number(updates.price);
-      product.mrp = Number(updates.price);
-    }
-    if (updates.discount !== undefined) {
-      product.discount = Number(updates.discount);
+    const nextMrp = updates.mrp !== undefined ? Number(updates.mrp) : Number(product.mrp || product.price || 0);
+    let nextPrice = updates.price !== undefined ? Number(updates.price) : Number(product.price || 0);
+
+    // If caller only supplied a bulk discount % off MRP (no explicit selling price), derive selling price from MRP
+    if (updates.price === undefined && updates.discount !== undefined) {
+      nextPrice = calculateSellingFromMrpDiscount(nextMrp, updates.discount);
     }
 
-    const disc = product.discount || 0;
-    product.finalPrice = disc > 0
-      ? Math.max(0, Math.round(product.price - (product.price * disc) / 100))
-      : product.price;
+    const check = normalizePricing(nextMrp, nextPrice);
+    if (check.isInvalid) {
+      return { success: false, error: check.warnings.join(" ") };
+    }
 
+    product.price = check.price;
+    product.mrp = check.mrp;
+    product.discount = check.discountPercent;
+    product.discountValue = check.discountPercent;
+    product.discountType = "percentage";
+    product.finalPrice = check.finalPrice;
+
+    // Keep sizeOptions / productTypes in sync when quick-editing base price/MRP
     if (updates.sizeOptions !== undefined && Array.isArray(updates.sizeOptions)) {
       product.sizeOptions = updates.sizeOptions;
       product.sizes = updates.sizeOptions.map((s) => s.size);
+    } else if (
+      (updates.price !== undefined || updates.mrp !== undefined || updates.discount !== undefined) &&
+      Array.isArray(product.sizeOptions) &&
+      product.sizeOptions.length > 0
+    ) {
+      product.sizeOptions = product.sizeOptions.map((so) => ({
+        ...so,
+        price: check.price,
+        mrp: check.mrp,
+      }));
     }
 
     if (updates.stock !== undefined) {
@@ -806,6 +841,88 @@ export const adminApi = {
       message: res.message || "Audit logs cleared successfully.",
       error: res.error,
     };
+  },
+
+  // 11b. RETURNS, EXCHANGES, REFUNDS & RESALES (Soft-Delete / Archive)
+  async getReturns(options?: {
+    view?: "active" | "archived" | "all";
+    type?: ReturnRecordType | "ALL";
+    search?: string;
+  }): Promise<{
+    success: boolean;
+    data: ReturnRecord[];
+    counts: ReturnCounts;
+    error?: string;
+  }> {
+    const params = new URLSearchParams();
+    params.set("view", options?.view || "active");
+    if (options?.type && options.type !== "ALL") params.set("type", options.type);
+    if (options?.search?.trim()) params.set("search", options.search.trim());
+    const res = await apiFetch<ReturnRecord[]>(`/api/returns?${params.toString()}`);
+    const counts: ReturnCounts = (res as any).counts || {
+      active: 0,
+      archived: 0,
+      total: 0,
+      totalAmountActive: 0,
+      totalAmountArchived: 0,
+      totalLedgerAmount: 0,
+    };
+    return {
+      success: res.success,
+      data: res.success && Array.isArray(res.data) ? res.data : [],
+      counts,
+      error: res.error,
+    };
+  },
+  async createReturn(payload: {
+    id?: string;
+    type: ReturnRecordType;
+    orderId: string;
+    customer: string;
+    product: string;
+    reason?: string;
+    amount?: number;
+    status?: ReturnRecord["status"];
+    notes?: string;
+  }): Promise<ApiResponse<ReturnRecord> & { counts?: ReturnCounts }> {
+    return apiFetch<ReturnRecord>("/api/returns", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }) as Promise<ApiResponse<ReturnRecord> & { counts?: ReturnCounts }>;
+  },
+  async updateReturn(
+    id: string,
+    updates: Partial<Pick<ReturnRecord, "status" | "type" | "reason" | "amount" | "notes">>
+  ): Promise<ApiResponse<ReturnRecord> & { counts?: ReturnCounts }> {
+    return apiFetch<ReturnRecord>("/api/returns", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...updates }),
+    }) as Promise<ApiResponse<ReturnRecord> & { counts?: ReturnCounts }>;
+  },
+  async restoreReturn(id: string): Promise<ApiResponse<{ restoredCount: number; ids: string[] }> & { counts?: ReturnCounts }> {
+    return apiFetch<{ restoredCount: number; ids: string[] }>("/api/returns", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action: "restore" }),
+    }) as Promise<ApiResponse<{ restoredCount: number; ids: string[] }> & { counts?: ReturnCounts }>;
+  },
+  async softDeleteReturn(id: string): Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: ReturnCounts }> {
+    return apiFetch<{ archivedCount: number; ids: string[]; deletedAt: string | null }>(
+      `/api/returns?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    ) as Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: ReturnCounts }>;
+  },
+  async softDeleteAllReturns(): Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: ReturnCounts }> {
+    return apiFetch<{ archivedCount: number; ids: string[]; deletedAt: string | null }>(
+      "/api/returns?all=true",
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      }
+    ) as Promise<ApiResponse<{ archivedCount: number; ids: string[]; deletedAt: string | null }> & { softDeleted?: boolean; counts?: ReturnCounts }>;
   },
 
   // 12. VARIANTS

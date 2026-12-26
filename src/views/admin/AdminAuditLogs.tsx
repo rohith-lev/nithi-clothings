@@ -4,6 +4,8 @@ import { adminApi } from "../../services/api";
 import { AuditIcon, SearchIcon, SparklesIcon, TrashIcon } from "../../components/admin/AdminIcons";
 
 export default function AdminAuditLogs() {
+  const lSafe = (val: unknown, fallback = "") =>
+    typeof val === "string" && val.trim().length > 0 ? val : fallback;
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [search, setSearch] = useState("");
   const [targetType, setTargetType] = useState("all");
@@ -32,13 +34,15 @@ export default function AdminAuditLogs() {
   };
 
   const filtered = logs.filter((l) => {
+    if (!l) return false;
     if (targetType !== "all" && l.targetType !== targetType) return false;
     if (search) {
       const q = search.toLowerCase();
       return (
-        l.targetName.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q) ||
-        l.adminName.toLowerCase().includes(q)
+        String(l.targetName || "").toLowerCase().includes(q) ||
+        String(l.action || "").toLowerCase().includes(q) ||
+        String(l.adminName || "").toLowerCase().includes(q) ||
+        String(l.targetId || "").toLowerCase().includes(q)
       );
     }
     return true;
@@ -95,6 +99,10 @@ export default function AdminAuditLogs() {
           <option value="PRICING">Pricing & Discount Adjustments</option>
           <option value="SHIPPING">Shipping Rule Changes</option>
           <option value="COD">COD Rules Revisions</option>
+          <option value="RETURN">Returns (incl. Archived)</option>
+          <option value="REFUND">Refunds (incl. Archived)</option>
+          <option value="EXCHANGE">Exchanges (incl. Archived)</option>
+          <option value="RESALE">Resales (incl. Archived)</option>
         </select>
       </div>
 
@@ -135,12 +143,12 @@ export default function AdminAuditLogs() {
                         {log.action}
                       </span>
                     </td>
-                    <td className="p-4 font-semibold text-stone-800">{log.targetName}</td>
+                    <td className="p-4 font-semibold text-stone-800">{lSafe(log.targetName, "Archived / Unknown")}</td>
                     <td className="p-4 font-mono text-stone-400 text-[11px] max-w-xs truncate">
-                      {log.oldValue}
+                      {lSafe(log.oldValue, "—")}
                     </td>
                     <td className="p-4 font-mono text-emerald-800 text-[11px] max-w-xs truncate font-bold">
-                      {log.newValue}
+                      {lSafe(log.newValue, "—")}
                     </td>
                   </tr>
                 ))

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useCart } from "../store/cart";
 import { useStoreProducts } from "../services/storefront";
+import { resolveProductPricing } from "../lib/pricing";
 import type { Product } from "../types/store";
 
 export default function Wishlist() {
+  const navigate = useNavigate();
   const { state, dispatch } = useCart();
   const allProducts = useStoreProducts();
   const [addedToast, setAddedToast] = useState<string | null>(null);
@@ -41,15 +43,9 @@ export default function Wishlist() {
         s.size && s.size.toLowerCase() === selectedSize.toLowerCase()
     );
 
-    const rawSizePrice = activeSizeOpt ? Number(activeSizeOpt.price) : Number(product.price || 0);
-    const effectivePrice =
-      product.discountType === "fixed"
-        ? Math.max(0, rawSizePrice - (Number(product.discount) || 0))
-        : (product.discount || 0) > 0
-        ? Math.max(0, Math.round(rawSizePrice * (1 - (Number(product.discount) || 0) / 100)))
-        : rawSizePrice;
-
-    const basePrice = activeSizeOpt?.mrp || product.mrp || rawSizePrice;
+    const pricing = resolveProductPricing(product, { selectedSize });
+    const effectivePrice = pricing.sellingPrice;
+    const basePrice = pricing.mrp;
     const sizeStock = activeSizeOpt ? Number(activeSizeOpt.stock) : Number(product.stock || 0);
 
     const rawPrimary =
@@ -82,7 +78,7 @@ export default function Wishlist() {
 
   const handleBuyNow = (product: Product, e: React.MouseEvent) => {
     handleMoveToCart(product, e);
-    window.location.href = "/checkout";
+    navigate("/checkout");
   };
 
   const handleClearWishlist = () => {
@@ -167,15 +163,11 @@ export default function Wishlist() {
         {/* Wishlist Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {wishlistedProducts.map((product) => {
-            const rawPrice = Number(product.price || 0);
-            const discount = Number(product.discount || 0);
-            const effectivePrice =
-              product.discountType === "fixed"
-                ? Math.max(0, rawPrice - discount)
-                : discount > 0
-                ? Math.max(0, Math.round(rawPrice * (1 - discount / 100)))
-                : rawPrice;
-            const mrp = Number(product.mrp || rawPrice);
+            const pricing = resolveProductPricing(product);
+            const effectivePrice = pricing.sellingPrice;
+            const mrp = pricing.mrp;
+            const discount = pricing.discountPercent;
+            const hasDiscount = pricing.hasDiscount;
             const isOutOfStock = product.stock <= 0 || product.inStock === false;
             const is350Offer =
               effectivePrice === 350 ||
@@ -246,7 +238,7 @@ export default function Wishlist() {
                       <span className="font-display text-base sm:text-lg font-bold text-[#064E3B]">
                         ₹{effectivePrice.toLocaleString("en-IN")}
                       </span>
-                      {mrp > effectivePrice && (
+                      {hasDiscount && (
                         <span className="text-xs text-[#5C635E] line-through">
                           ₹{mrp.toLocaleString("en-IN")}
                         </span>

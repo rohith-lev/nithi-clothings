@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useReducer, useEffect, useState } from "react";
 import type { Product } from "../data/products";
+import { normalizeProductPricingFields, resolveProductPricing } from "../lib/pricing";
 
 export interface CartItem {
   key?: string; // Unique composite key `${product.id}__${selectedType}__${selectedSize}`
@@ -76,6 +77,14 @@ function sanitizeCartState(raw: any): CartState {
     const color = it.selectedColor || "Standard";
     const size = it.selectedSize || (it.product.sizes && it.product.sizes[0]) || "Free Size";
     const itemKey = normalizeKey(it.key || getCartItemKey(it.product.id, type, size));
+    const normalizedProd = normalizeProductPricingFields(it.product);
+    const resolved = resolveProductPricing(normalizedProd, { selectedSize: size, selectedType: type });
+    // Heal stale cached double-discounted prices from older localStorage entries
+    const storedUnitPrice = Number(it.unitPrice);
+    const safeUnitPrice =
+      Number.isFinite(storedUnitPrice) && storedUnitPrice > 0 && storedUnitPrice === resolved.sellingPrice
+        ? storedUnitPrice
+        : resolved.sellingPrice;
 
     const existing = consolidated.find(
       (c) => normalizeKey(c.key || getCartItemKey(c.product.id, c.selectedType || "", c.selectedSize)) === itemKey
@@ -83,9 +92,15 @@ function sanitizeCartState(raw: any): CartState {
 
     if (existing) {
       existing.quantity += Math.max(1, Number(it.quantity) || 1);
+      existing.product = normalizedProd;
+      existing.unitPrice = safeUnitPrice;
+      existing.mrp = resolved.mrp;
     } else {
       consolidated.push({
         ...it,
+        product: normalizedProd,
+        unitPrice: safeUnitPrice,
+        mrp: resolved.mrp,
         key: itemKey,
         selectedType: type,
         selectedColor: color,
@@ -115,51 +130,38 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       const size = p.selectedSize || (p.product.sizes && p.product.sizes[0]) || "Free Size";
       const itemKey = normalizeKey(p.key || getCartItemKey(p.product.id, type, size));
 
-      // Determine size-specific price
-      let unitPrice = p.unitPrice;
-      let mrp = p.mrp || p.product.mrp || p.product.price;
+      // Resolve authoritative selling price & MRP (productType > sizeOption > product).
+      // Never apply product.discount on top of selling price.
+      const normalizedProduct = normalizeProductPricingFields(p.product);
+      const resolvedPricing = resolveProductPricing(normalizedProduct, {
+        selectedSize: size,
+        selectedType: type,
+      });
+      const unitPrice = resolvedPricing.sellingPrice;
+      const mrp = resolvedPricing.mrp;
       let stock = p.stock;
 
-      // Type-specific price & stock take precedence over size-level values
-      if (type && p.product.productTypes && Array.isArray(p.product.productTypes) && p.product.productTypes.length > 0) {
-        const matchedType = p.product.productTypes.find(
+      // Type-specific stock takes precedence over size-level stock
+      if (type && normalizedProduct.productTypes && Array.isArray(normalizedProduct.productTypes) && normalizedProduct.productTypes.length > 0) {
+        const matchedType = normalizedProduct.productTypes.find(
           (t) => t.name && t.name.toLowerCase() === type.toLowerCase()
         );
-        if (matchedType) {
-          if (!unitPrice || unitPrice === p.product.price) unitPrice = Number(matchedType.price) || unitPrice;
-          if (!mrp) mrp = Number(matchedType.mrp) || mrp;
-          if (stock === undefined) stock = Number(matchedType.stock ?? 0);
+        if (matchedType && stock === undefined) {
+          stock = Number(matchedType.stock ?? 0);
         }
       }
 
-      if (p.product.sizeOptions && Array.isArray(p.product.sizeOptions) && p.product.sizeOptions.length > 0) {
-        const szOpt = p.product.sizeOptions.find(
+      if (normalizedProduct.sizeOptions && Array.isArray(normalizedProduct.sizeOptions) && normalizedProduct.sizeOptions.length > 0) {
+        const szOpt = normalizedProduct.sizeOptions.find(
           (s) => s.size && s.size.toLowerCase() === size.toLowerCase()
         );
-        if (szOpt) {
-          if (!unitPrice) {
-            const disc = p.product.discount || 0;
-            unitPrice =
-              p.product.discountType === "fixed"
-                ? Math.max(0, szOpt.price - disc)
-                : disc > 0
-                ? Math.max(0, Math.round(szOpt.price * (1 - disc / 100)))
-                : szOpt.price;
-          }
-          if (!mrp) mrp = szOpt.mrp || szOpt.price;
-          if (stock === undefined) stock = szOpt.stock;
+        if (szOpt && stock === undefined) {
+          stock = szOpt.stock;
         }
       }
 
-      if (unitPrice === undefined || isNaN(unitPrice)) {
-        unitPrice =
-          p.product.finalPrice ||
-          (p.product.discount > 0
-            ? Math.round(p.product.price * (1 - p.product.discount / 100))
-            : p.product.price);
-      }
       if (stock === undefined || isNaN(stock)) {
-        stock = p.product.stock !== undefined ? p.product.stock : 50;
+        stock = normalizedProduct.stock !== undefined ? normalizedProduct.stock : 50;
       }
 
       // Determine mapped color image
@@ -204,12 +206,13 @@ function cartReducer(state: CartState, action: CartAction): CartState {
         const maxLimit = stock > 0 ? stock : 99;
         const newItem: CartItem = {
           ...p,
+          product: normalizedProduct,
           key: itemKey,
           selectedType: type,
           selectedColor: "Standard",
           selectedSize: size,
-          unitPrice: Number(unitPrice) || p.product.price || 0,
-          mrp: Number(mrp) || p.product.mrp || p.product.price || 0,
+          unitPrice,
+          mrp,
           colorImage,
           stock,
           quantity: Math.min(maxLimit, Math.max(1, p.quantity || 1)),
@@ -364,13 +367,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const cartTotal = state.items.reduce((sum, item) => {
-    const unitP =
-      item.unitPrice !== undefined ? item.unitPrice : (item.product.finalPrice || item.product.price);
+    const resolved = resolveProductPricing(item.product, {
+      selectedSize: item.selectedSize,
+      selectedType: item.selectedType,
+    });
+    const unitP = item.unitPrice !== undefined ? item.unitPrice : resolved.sellingPrice;
     return sum + Number(unitP || 0) * item.quantity;
   }, 0);
 
   const cartMrpTotal = state.items.reduce((sum, item) => {
-    const mrpP = item.mrp || item.product.mrp || item.product.price;
+    const resolved = resolveProductPricing(item.product, {
+      selectedSize: item.selectedSize,
+      selectedType: item.selectedType,
+    });
+    const mrpP = item.mrp !== undefined ? item.mrp : resolved.mrp;
     return sum + Number(mrpP || 0) * item.quantity;
   }, 0);
 

@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { normalizeProductPricingFields } from "../pricing";
 
 const variantSchema = new Schema(
   {
@@ -138,8 +139,6 @@ productSchema.pre("save", function () {
     this.sizes = this.sizeOptions.map((s) => s.size);
     const totalSizeStock = this.sizeOptions.reduce((sum, s) => sum + (Number(s.stock) || 0), 0);
     this.stock = totalSizeStock;
-    const minSizePrice = Math.min(...this.sizeOptions.map((s) => Number(s.price) || Infinity));
-    if (minSizePrice !== Infinity && minSizePrice > 0) this.price = minSizePrice;
   }
   if (this.productTypes && this.productTypes.length > 0) {
     const activeTypes = this.productTypes.filter((t: any) => t.active !== false);
@@ -147,8 +146,6 @@ productSchema.pre("save", function () {
       // Total stock is the sum of per-type stock when types are configured
       const typeStockSum = activeTypes.reduce((sum: number, t: any) => sum + (Number(t.stock) || 0), 0);
       if (typeStockSum > 0) this.stock = typeStockSum;
-      const minTypePrice = Math.min(...activeTypes.map((t: any) => Number(t.price) || Infinity));
-      if (minTypePrice !== Infinity && minTypePrice > 0) this.price = minTypePrice;
     }
   }
   if (this.colorOptions && this.colorOptions.length > 0) {
@@ -158,16 +155,20 @@ productSchema.pre("save", function () {
     this.colorOptions.forEach((c) => { if (c.name && c.image) map.set(c.name, c.image); });
     this.colorImages = map;
   }
-  const basePrice = Number(this.price) || 0;
-  if (!this.mrp || this.mrp < basePrice) this.mrp = basePrice;
-  const discountVal = Number(this.discount) || 0;
-  if (this.discountType === "fixed") {
-    this.finalPrice = Math.max(0, basePrice - discountVal);
-  } else {
-    this.finalPrice = discountVal > 0
-      ? Math.max(0, Math.round((basePrice - (basePrice * discountVal) / 100) * 100) / 100)
-      : basePrice;
-  }
+  // Single source of truth: selling price (`price`) is never double-discounted.
+  // `finalPrice` always equals `price`; `discount` is derived from (mrp - price) / mrp.
+  const normalized = normalizeProductPricingFields({
+    price: this.price,
+    mrp: this.mrp,
+    sizeOptions: Array.isArray(this.sizeOptions) ? this.sizeOptions.map((s: any) => ({ ...s.toObject?.() ?? s })) : undefined,
+    productTypes: Array.isArray(this.productTypes) ? this.productTypes.map((t: any) => ({ ...t.toObject?.() ?? t })) : undefined,
+  });
+  this.price = normalized.price;
+  this.mrp = normalized.mrp;
+  this.discount = normalized.discount;
+  this.discountValue = normalized.discountValue;
+  this.discountType = "percentage";
+  this.finalPrice = normalized.finalPrice;
   const stockNum = Number(this.stock) || 0;
   this.inStock = stockNum > 0;
   if (stockNum === 0 && this.status === "ACTIVE") this.status = "OUT OF STOCK";

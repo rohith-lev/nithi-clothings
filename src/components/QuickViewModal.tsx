@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Product } from "../types/store";
 import { useCart } from "../store/cart";
+import { resolveProductPricing } from "../lib/pricing";
 
 interface QuickViewModalProps {
   product: Product;
@@ -59,10 +60,11 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
     (s) => s.size && s.size.toLowerCase() === selectedSize.toLowerCase()
   );
 
-  const rawSizePrice = activeSizeOpt ? Number(activeSizeOpt.price) : Number(product.price || 0);
-  const effectivePrice = rawSizePrice;
-  const basePrice = Math.max(activeSizeOpt?.mrp || product.mrp || rawSizePrice, effectivePrice);
-  const dynamicDiscount = basePrice > effectivePrice ? Math.round(((basePrice - effectivePrice) / basePrice) * 100) : 0;
+  const pricing = resolveProductPricing(product, { selectedSize });
+  const effectivePrice = pricing.sellingPrice;
+  const basePrice = pricing.mrp;
+  const hasDiscount = pricing.hasDiscount;
+  const dynamicDiscount = pricing.discountPercent;
   const sizeStock = activeSizeOpt ? Number(activeSizeOpt.stock) : Number(product.stock || 0);
   const isOutOfStock = (product && product.status === "OUT OF STOCK") || (sizeStock <= 0 && (product.stock || 0) <= 0);
 
@@ -206,6 +208,11 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
               <p className="font-body text-[11px] text-[#5C635E] mt-0.5 tracking-wide">
                 SKU: {product.sku || product.code}
               </p>
+              {((product.shortDescription || "").trim() || (product.description || "").trim()) && (
+                <p className="font-body text-xs text-[#5C635E] mt-2 leading-relaxed whitespace-pre-line line-clamp-3">
+                  {(product.shortDescription || "").trim() || (product.description || "").trim()}
+                </p>
+              )}
             </div>
 
             {/* Pricing */}
@@ -213,7 +220,7 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
               <span className="font-price text-2xl font-bold text-[#064E3B] tracking-[-0.02em]">
                 ₹{(effectivePrice * quantity).toLocaleString("en-IN")}
               </span>
-              {basePrice > effectivePrice && (
+              {hasDiscount && (
                 <span className="font-price text-xs text-[#5C635E] line-through font-normal">
                   ₹{(basePrice * quantity).toLocaleString("en-IN")}
                 </span>

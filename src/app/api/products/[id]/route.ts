@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Product from "@/lib/models/Product";
 import AuditLog from "@/lib/models/AuditLog";
 import { requireAdmin, escapeRegex } from "@/lib/auth";
+import { normalizePricing, normalizeProductPricingFields } from "@/lib/pricing";
 import mongoose from "mongoose";
 
 export async function GET(
@@ -50,7 +51,7 @@ export async function GET(
     const finalImages = cleanList.length > 0 ? cleanList : [FALLBACK_PRODUCT_IMAGE];
 
     const sanitizedProduct = {
-      ...product,
+      ...normalizeProductPricingFields(product as any),
       coverImage: finalImages[0],
       images: finalImages,
     };
@@ -240,9 +241,23 @@ export async function PATCH(
     }
 
     if (body.price !== undefined) product.price = Number(body.price);
-    if (body.discount !== undefined) product.discount = Number(body.discount);
+    if (body.mrp !== undefined) product.mrp = Number(body.mrp);
     if (body.status !== undefined) product.status = body.status;
     if (body.name !== undefined) product.name = String(body.name).trim();
+
+    const pricingCheck = normalizePricing(product.mrp, product.price);
+    if (pricingCheck.isInvalid) {
+      return NextResponse.json(
+        { success: false, error: pricingCheck.warnings.join(" ") },
+        { status: 400 }
+      );
+    }
+    product.price = pricingCheck.price;
+    product.mrp = pricingCheck.mrp;
+    product.discount = pricingCheck.discountPercent;
+    product.discountValue = pricingCheck.discountPercent;
+    product.discountType = "percentage";
+    product.finalPrice = pricingCheck.finalPrice;
 
     await product.save();
 

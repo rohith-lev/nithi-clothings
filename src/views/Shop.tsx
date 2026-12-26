@@ -8,6 +8,7 @@ import RecentlyViewedSection from "../components/RecentlyViewedSection";
 import SEO from "../components/SEO";
 import { useRecentlyViewed } from "../utils/recentlyViewed";
 import { ProductGridSkeleton } from "../components/SkeletonLoaders";
+import { resolveProductPricing } from "../lib/pricing";
 
 type SortOption = "featured" | "newest" | "price-asc" | "price-desc" | "rating" | "discount" | "name-asc" | "name-desc";
 
@@ -337,10 +338,13 @@ export default function Shop() {
 
     if (filterParam === "new") list = list.filter((p) => p.newArrival || p.isNew);
     if (filterParam === "bestseller") list = list.filter((p) => p.isBestSeller);
-    if (filterParam === "sale") list = list.filter((p) => p.discount >= 10);
+    if (filterParam === "sale") list = list.filter((p) => resolveProductPricing(p).discountPercent >= 10);
 
     if (priceRange[1] < 5000) {
-      list = list.filter((p) => p.price >= priceRange[0] && p.price <= priceRange[1]);
+      list = list.filter((p) => {
+        const sp = resolveProductPricing(p).sellingPrice;
+        return sp >= priceRange[0] && sp <= priceRange[1];
+      });
     }
 
     if (selectedSizes.length > 0) {
@@ -430,10 +434,10 @@ export default function Shop() {
         list = [...list].sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
         break;
       case "price-asc":
-        list = [...list].sort((a, b) => a.price - b.price);
+        list = [...list].sort((a, b) => resolveProductPricing(a).sellingPrice - resolveProductPricing(b).sellingPrice);
         break;
       case "price-desc":
-        list = [...list].sort((a, b) => b.price - a.price);
+        list = [...list].sort((a, b) => resolveProductPricing(b).sellingPrice - resolveProductPricing(a).sellingPrice);
         break;
       case "name-asc":
         list = [...list].sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }));
@@ -445,7 +449,7 @@ export default function Shop() {
         list = [...list].sort((a, b) => b.rating - a.rating);
         break;
       case "discount":
-        list = [...list].sort((a, b) => b.discount - a.discount);
+        list = [...list].sort((a, b) => resolveProductPricing(b).discountPercent - resolveProductPricing(a).discountPercent);
         break;
     }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router";
 import { adminApi } from "../../services/api";
+import { computeDiscountPercent, normalizePricing, normalizeProductPricingFields } from "../../lib/pricing";
 import type { Product, SizeOption, Category } from "../../types/store";
 import { useAdminAuth } from "../../services/auth";
 import { useUnsavedChanges } from "./AdminLayout";
@@ -172,19 +173,14 @@ export default function AdminProductEdit() {
   const [productAuditLogs, setProductAuditLogs] = useState<any[]>([]);
   const [pristineSnapshot, setPristineSnapshot] = useState<Product>(initialFormState);
 
-  // Requirement #4: Automatic Discount Calculator
-  // Discount % is calculated automatically: MRP 2000, Selling Price 1500 -> 25% OFF
-  const calculateAutoDiscount = (mrpVal: number, sellingPriceVal: number) => {
-    const m = Number(mrpVal) || 0;
-    const p = Number(sellingPriceVal) || 0;
-    if (m > 0 && m > p) {
-      return Math.round(((m - p) / m) * 100);
-    }
-    return 0;
-  };
+  // Single source of truth automatic discount calculator:
+  // Discount % = Math.round(((MRP - Selling Price) / MRP) * 100) when MRP > Selling Price, else 0.
+  const calculateAutoDiscount = (mrpVal: number, sellingPriceVal: number) =>
+    computeDiscountPercent(mrpVal, sellingPriceVal);
 
-  const currentDiscountPercent = calculateAutoDiscount(formData.mrp, formData.price);
-  const liveSavings = Math.max(0, (formData.mrp || formData.price) - formData.price);
+  const livePricing = normalizePricing(formData.mrp, formData.price);
+  const currentDiscountPercent = livePricing.discountPercent;
+  const liveSavings = livePricing.discountAmount;
 
   // Load existing product
   useEffect(() => {
@@ -196,26 +192,26 @@ export default function AdminProductEdit() {
           if (res.success && res.data) {
             const p = res.data;
 
-            // Normalize sizeOptions
-            let sizeOptions = p.sizeOptions || [];
+            // Normalize sizeOptions (never invent a fake 1.3x MRP markup)
+            const normalizedLoaded = normalizeProductPricingFields(p);
+            let sizeOptions = normalizedLoaded.sizeOptions || [];
             if (sizeOptions.length === 0 && p.sizes && p.sizes.length > 0) {
               sizeOptions = p.sizes.map((sz: string) => ({
                 size: sz,
-                price: p.price,
-                mrp: p.mrp || Math.round(p.price * 1.3),
+                price: normalizedLoaded.price,
+                mrp: normalizedLoaded.mrp,
                 stock: Math.max(1, Math.floor((p.stock || 10) / p.sizes.length)),
                 sku: `${p.sku || 'SKU'}-${sz}`
               }));
             }
 
-            const autoDisc = calculateAutoDiscount(p.mrp || p.price, p.price);
-
             const loaded: Product = {
-              ...p,
-              discount: autoDisc,
-              discountValue: autoDisc,
+              ...normalizedLoaded,
+              discount: normalizedLoaded.discount,
+              discountValue: normalizedLoaded.discount,
               discountType: "percentage",
-              mrp: p.mrp || p.price,
+              finalPrice: normalizedLoaded.finalPrice,
+              mrp: normalizedLoaded.mrp,
               sizes: sizeOptions.length > 0 ? sizeOptions.map(s => s.size) : (Array.isArray(p.sizes) ? p.sizes : []),
               sizeOptions,
               colors: [],
@@ -568,15 +564,27 @@ export default function AdminProductEdit() {
     const current = [...(formData.productTypes || [])];
     if (!current[idx]) return;
     current[idx] = { ...current[idx], [field]: value };
-    // Recalculate product-level totals
+    // Recalculate product-level totals using the lowest active type price and its paired MRP
+    const activeTypes = current.filter((t) => t.active !== false && Number(t.price) > 0);
     const typeStockSum = current.filter((t) => t.active !== false).reduce((s, t) => s + (Number(t.stock) || 0), 0);
-    const minTypePrice = Math.min(...current.filter((t) => t.active !== false).map((t) => Number(t.price) || Infinity));
-    setFormData((prev) => ({
-      ...prev,
-      productTypes: current,
-      stock: typeStockSum > 0 ? typeStockSum : prev.stock,
-      price: minTypePrice !== Infinity && minTypePrice > 0 ? minTypePrice : prev.price,
-    }));
+    const minType = activeTypes.length > 0
+      ? activeTypes.reduce((best, curr) => (Number(curr.price) < Number(best.price) ? curr : best))
+      : null;
+    setFormData((prev) => {
+      const nextPrice = minType ? Number(minType.price) : prev.price;
+      const nextMrp = minType && Number(minType.mrp) > 0 ? Number(minType.mrp) : prev.mrp;
+      const nextDisc = calculateAutoDiscount(nextMrp, nextPrice);
+      return {
+        ...prev,
+        productTypes: current,
+        stock: typeStockSum > 0 ? typeStockSum : prev.stock,
+        price: nextPrice,
+        mrp: nextMrp,
+        discount: nextDisc,
+        discountValue: nextDisc,
+        finalPrice: nextPrice,
+      };
+    });
   };
 
   const handleRemoveProductType = (idx: number) => {
@@ -805,6 +813,9 @@ export default function AdminProductEdit() {
       if (!formData.category) errors.category = "Category is required.";
       if (!formData.price || formData.price <= 0) errors.price = "Valid selling price is required.";
       if (!formData.mrp || formData.mrp <= 0) errors.mrp = "Valid MRP is required.";
+      if (Number(formData.mrp) > 0 && Number(formData.price) > Number(formData.mrp)) {
+        errors.price = `Selling price (₹${formData.price}) cannot exceed MRP (₹${formData.mrp}).`;
+      }
     }
 
     setFieldErrors(errors);
@@ -859,6 +870,17 @@ export default function AdminProductEdit() {
       if (mrpNum <= 0) {
         setFieldErrors((prev) => ({ ...prev, mrp: "Valid MRP is required." }));
         setToastMessage({ type: "error", text: "Please enter a valid MRP greater than 0." });
+        return;
+      }
+      if (priceNum > mrpNum) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          price: `Selling price (₹${priceNum}) cannot exceed MRP (₹${mrpNum}).`,
+        }));
+        setToastMessage({
+          type: "error",
+          text: `Selling price (₹${priceNum}) exceeds MRP (₹${mrpNum}). Please fix before continuing.`,
+        });
         return;
       }
       const autoDisc = calculateAutoDiscount(mrpNum, priceNum);
@@ -944,7 +966,11 @@ export default function AdminProductEdit() {
         safeCoverImage = safeFinalImages[0];
       }
 
-      const autoDisc = calculateAutoDiscount(formData.mrp, formData.price);
+      const normalizedPayload = normalizeProductPricingFields({
+        ...formData,
+        images: safeFinalImages,
+        coverImage: safeCoverImage,
+      });
 
       const finalStatus = isDraft
         ? "DRAFT"
@@ -953,13 +979,7 @@ export default function AdminProductEdit() {
           : publishStatus;
 
       const payload: Product = {
-        ...formData,
-        images: safeFinalImages,
-        coverImage: safeCoverImage,
-        discount: autoDisc,
-        discountValue: autoDisc,
-        discountType: "percentage",
-        finalPrice: Number(formData.price) || 0,
+        ...normalizedPayload,
         inStock: (formData.stock || 0) > 0,
         status: finalStatus,
         updatedAt: new Date().toISOString(),
@@ -1866,6 +1886,11 @@ export default function AdminProductEdit() {
                 <p className="text-[11px] text-emerald-800 mt-1">
                   Example: MRP ₹2,000 → Selling Price ₹1,500 = 25% OFF
                 </p>
+                {livePricing.isInvalid && (
+                  <p className="text-[11px] font-bold text-rose-600 mt-1.5">
+                    ⚠ {livePricing.warnings.join(" ")}
+                  </p>
+                )}
               </div>
             </div>
 

@@ -3,6 +3,7 @@ import { useCart, getCartItemKey } from "../store/cart";
 import { useState } from "react";
 import FreeShippingProgress from "../components/FreeShippingProgress";
 import SEO from "../components/SEO";
+import { resolveProductPricing } from "../lib/pricing";
 
 function calculateShipping(): { charge: number; message: string; isFree: boolean; threshold: number } {
   return { charge: 0, message: "🎉 FREE Delivery across all orders! (100% Complimentary Express Shipping)", isFree: true, threshold: 0 };
@@ -19,24 +20,13 @@ export default function Cart() {
   const { state, dispatch, cartTotal, cartCount } = useCart();
   const navigate = useNavigate();
   const [selectedState, setSelectedState] = useState("Tamil Nadu");
-  const [coupon, setCoupon] = useState("");
-  const [couponApplied, setCouponApplied] = useState(false);
 
   const shipping = calculateShipping();
-  const couponDiscount = couponApplied ? Math.round(cartTotal * 0.1) : 0;
-  const taxableAmount = cartTotal - couponDiscount;
+  const taxableAmount = cartTotal;
   const cgst = Math.round(taxableAmount * 0.025);
   const sgst = Math.round(taxableAmount * 0.025);
   const totalTax = cgst + sgst;
   const grandTotal = taxableAmount + totalTax;
-
-  const applyCoupon = () => {
-    if (coupon.trim().toUpperCase() === "NITHI10") {
-      setCouponApplied(true);
-    } else {
-      alert("Invalid coupon code. Try using 'NITHI10'");
-    }
-  };
 
   if (state.items.length === 0) {
     return (
@@ -108,9 +98,14 @@ export default function Cart() {
               item.product.images[0] ||
               "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400";
 
-            const unitPrice = item.unitPrice !== undefined ? item.unitPrice : (item.product.finalPrice || item.product.price);
+            const resolvedPricing = resolveProductPricing(item.product, {
+              selectedSize: item.selectedSize,
+              selectedType: item.selectedType,
+            });
+            const unitPrice = item.unitPrice !== undefined ? item.unitPrice : resolvedPricing.sellingPrice;
             const itemTotal = unitPrice * item.quantity;
-            const itemMrp = item.mrp || item.product.mrp || item.product.price;
+            const itemMrp = item.mrp !== undefined ? item.mrp : resolvedPricing.mrp;
+            const hasItemDiscount = itemMrp > unitPrice;
             const maxStock = (item.stock !== undefined && item.stock > 0) ? item.stock : 99;
 
             return (
@@ -205,7 +200,7 @@ export default function Cart() {
                       <span className="font-sans text-base sm:text-lg font-semibold text-[#064E3B] tracking-tight">
                         ₹{itemTotal.toLocaleString("en-IN")}
                       </span>
-                      {itemMrp > unitPrice && (
+                      {hasItemDiscount && (
                         <p className="font-sans text-[10px] text-[#5C635E] line-through">
                           ₹{(itemMrp * item.quantity).toLocaleString("en-IN")}
                         </p>
@@ -240,34 +235,10 @@ export default function Cart() {
             </select>
           </div>
 
-          {/* Coupon Code */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#171A18] mb-1.5">
-              Promo / Gift Code
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={coupon}
-                onChange={(e) => setCoupon(e.target.value)}
-                placeholder="e.g. NITHI10"
-                disabled={couponApplied}
-                className="flex-1 bg-[#FAF8F1] border border-[#E8E2D5] rounded-xl px-3.5 py-2 text-xs uppercase font-mono focus:outline-none focus:border-[#064E3B] disabled:opacity-50"
-              />
-              <button
-                type="button"
-                onClick={applyCoupon}
-                disabled={couponApplied}
-                className="rounded-xl bg-[#064E3B] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#FAF8F1] hover:bg-[#0B3D2E] disabled:opacity-50"
-              >
-                {couponApplied ? "Applied" : "Apply"}
-              </button>
-            </div>
-            {couponApplied && (
-              <p className="text-[11px] font-semibold text-emerald-700 mt-1">
-                ✓ 10% Discount Applied!
-              </p>
-            )}
+          {/* Automatic Combo Offers Notice */}
+          <div className="rounded-xl bg-[#FAF8F1] border border-[#E8E2D5] p-3 text-[11px] text-[#5C635E] leading-relaxed">
+            <span className="font-bold text-[#064E3B] block mb-0.5">Combo Discounts Apply Automatically</span>
+            Eligible multi-item discounts (₹30 off/Salwar Set for 2+, ₹15 off/Nighty for 5+) are calculated at checkout on prepaid orders.
           </div>
 
           {/* Cost Breakdown */}
@@ -278,13 +249,6 @@ export default function Cart() {
                 ₹{cartTotal.toLocaleString("en-IN")}
               </span>
             </div>
-
-            {couponApplied && (
-              <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>Coupon Discount (10%)</span>
-                <span>-₹{couponDiscount.toLocaleString("en-IN")}</span>
-              </div>
-            )}
 
             <div className="flex justify-between text-[#5C635E]">
               <span>CGST (2.5%)</span>

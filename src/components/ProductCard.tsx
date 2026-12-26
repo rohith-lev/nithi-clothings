@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Link } from "react-router";
 import { useCart } from "../store/cart";
 import type { Product } from "../types/store";
+import { resolveProductPricing } from "../lib/pricing";
 import QuickViewModal from "./QuickViewModal";
 
 interface Props {
@@ -36,13 +37,14 @@ export default function ProductCard({ product }: Props) {
   const primaryImage = cleanImages[0] || FALLBACK_PRODUCT_IMG;
   const secondaryImage = cleanImages.length > 1 ? cleanImages[1] : null;
 
-  // Active Size Option
+  // Active Size Option & authoritative pricing (never invert MRP/sellingPrice or double-discount)
   const activeSizeOpt = product.sizeOptions && product.sizeOptions.length > 0 ? product.sizeOptions[0] : undefined;
-
-  const rawSizePrice = activeSizeOpt ? Number(activeSizeOpt.price) : Number(product.price || 0);
-  const effectiveFinalPrice = rawSizePrice;
-  const basePrice = Math.max(activeSizeOpt?.mrp || product.mrp || rawSizePrice, effectiveFinalPrice);
-  const dynamicDiscount = basePrice > effectiveFinalPrice ? Math.round(((basePrice - effectiveFinalPrice) / basePrice) * 100) : 0;
+  const pricing = resolveProductPricing(product, {
+    selectedSize: activeSizeOpt?.size,
+  });
+  const effectiveFinalPrice = pricing.sellingPrice;
+  const basePrice = pricing.mrp;
+  const hasDiscount = pricing.hasDiscount;
   const sizeStock = activeSizeOpt ? Number(activeSizeOpt.stock) : Number(product.stock || 0);
   const isOutOfStock = (product && product.status === "OUT OF STOCK") || (sizeStock <= 0 && (product.stock || 0) <= 0);
 
@@ -259,7 +261,7 @@ export default function ProductCard({ product }: Props) {
                   <span className="font-price text-sm sm:text-base font-bold text-[#064E3B] tracking-[-0.02em] whitespace-nowrap">
                     ₹{effectiveFinalPrice.toLocaleString("en-IN")}
                   </span>
-                  {basePrice > effectiveFinalPrice && (
+                  {hasDiscount && (
                     <span className="font-price text-[11px] font-normal text-slate-400 line-through whitespace-nowrap">
                       ₹{basePrice.toLocaleString("en-IN")}
                     </span>

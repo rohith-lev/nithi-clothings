@@ -31,10 +31,24 @@ export default function AdminBookings() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const getAuthHeader = (): Record<string, string> => {
+    try {
+      const authDataStr = localStorage.getItem("nithi_admin_session_auth_v1");
+      if (authDataStr) {
+        const authData = JSON.parse(authDataStr);
+        if (authData?.token) return { Authorization: `Bearer ${authData.token}` };
+      }
+    } catch {}
+    return {};
+  };
+
   const loadBookings = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/bookings");
+      const res = await fetch("/api/bookings", {
+        credentials: "same-origin",
+        headers: { ...getAuthHeader() },
+      });
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("application/json")) {
         const text = await res.text();
@@ -84,17 +98,27 @@ export default function AdminBookings() {
 
   const handleUpdateStatus = async (bookingId: string, bookingStatus: BookingRecord["bookingStatus"]) => {
     try {
-      await fetch(`/api/bookings/${bookingId}/status`, {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeader(),
+        },
         body: JSON.stringify({ bookingStatus }),
       });
-    } catch (e) {}
-
-    setBookings((prev) =>
-      prev.map((b) => (b.bookingId === bookingId ? { ...b, bookingStatus } : b))
-    );
-    showToast(`Booking #${bookingId} status updated to ${bookingStatus}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        alert(json.error || `Failed to update booking #${bookingId} status.`);
+        return;
+      }
+      setBookings((prev) =>
+        prev.map((b) => (b.bookingId === bookingId ? { ...b, bookingStatus } : b))
+      );
+      showToast(`Booking #${bookingId} status updated to ${bookingStatus}`);
+    } catch (e) {
+      alert(`Network error updating booking #${bookingId}: ${(e as Error).message}`);
+    }
   };
 
   const filtered = bookings.filter((b) => {

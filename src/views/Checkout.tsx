@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useCart } from "../store/cart";
 import { calculateOrderPricing } from "../utils/pricingEngine";
+import { resolveProductPricing } from "../lib/pricing";
 import { useCustomerAuth } from "../services/customerAuth";
 
 type Step = 1 | 2 | 3;
@@ -195,7 +196,12 @@ export default function Checkout() {
       shippingState: info.state,
       shippingPincode: info.pincode,
       items: state.items.map((it) => {
-        const unitPrice = it.unitPrice !== undefined ? it.unitPrice : (it.product.finalPrice || it.product.price);
+        const resolved = resolveProductPricing(it.product, {
+          selectedSize: it.selectedSize,
+          selectedType: it.selectedType,
+        });
+        const unitPrice = it.unitPrice !== undefined ? it.unitPrice : resolved.sellingPrice;
+        const unitMrp = it.mrp !== undefined ? it.mrp : resolved.mrp;
         const mappedImg =
           it.colorImage ||
           it.product.coverImage ||
@@ -206,6 +212,7 @@ export default function Checkout() {
           name: it.product.name,
           quantity: it.quantity,
           price: unitPrice,
+          mrp: unitMrp,
           finalPrice: unitPrice,
           selectedSize: it.selectedSize || "Free Size",
           selectedType: it.selectedType || "",
@@ -905,7 +912,7 @@ export default function Checkout() {
                         <p className="text-sm font-medium text-[#171A18] truncate">{item.product.name}</p>
                         <p className="text-xs text-[#6A6D65]">Size: {item.selectedSize || "Free Size"} · Qty: {item.quantity}</p>
                       </div>
-                      <p className="text-sm font-bold text-[#064E3B] shrink-0">₹{((item.unitPrice || item.product.price) * item.quantity).toLocaleString("en-IN")}</p>
+                      <p className="text-sm font-bold text-[#064E3B] shrink-0">₹{((item.unitPrice !== undefined ? item.unitPrice : resolveProductPricing(item.product, { selectedSize: item.selectedSize, selectedType: item.selectedType }).sellingPrice) * item.quantity).toLocaleString("en-IN")}</p>
                     </div>
                   );
                 })}
@@ -991,7 +998,12 @@ export default function Checkout() {
             <h3 className="font-display text-base font-bold text-[#171A18] mb-4 pb-2 border-b border-[#E8E2D5]">Order Summary</h3>
             <div className="space-y-2 text-sm">
               {state.items.map((item, idx) => {
-                const itemPrice = item.unitPrice !== undefined ? item.unitPrice : (item.product.finalPrice || item.product.price);
+                const itemPrice = item.unitPrice !== undefined
+                  ? item.unitPrice
+                  : resolveProductPricing(item.product, {
+                      selectedSize: item.selectedSize,
+                      selectedType: item.selectedType,
+                    }).sellingPrice;
                 return (
                   <div key={item.key ? `${item.key}-${idx}` : `${item.product.id}-${item.selectedColor || 'default'}-${item.selectedSize || 'default'}-${idx}`} className="flex justify-between text-[#4A4D45] text-xs">
                     <span className="truncate max-w-[150px]">{item.product.name} ×{item.quantity}</span>

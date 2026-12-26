@@ -1,10 +1,12 @@
 import type { Product } from "../data/products";
+import { resolveProductPricing } from "../lib/pricing";
 
 export interface CartItemLike {
   product: Product;
   quantity: number;
   selectedColor?: string;
   selectedSize?: string;
+  selectedType?: string;
   unitPrice?: number;
   mrp?: number;
 }
@@ -68,13 +70,13 @@ export function calculateOrderPricing(
   for (const it of items) {
     const qty = it.quantity || 1;
     const cat = (it.product?.category || "").toLowerCase();
-    const effPrice = it.unitPrice !== undefined
-      ? it.unitPrice
-      : (it.product?.finalPrice !== undefined && it.product.finalPrice > 0
-          ? it.product.finalPrice
-          : (it.product?.discount && it.product.discount > 0
-              ? Math.round(it.product.price * (1 - it.product.discount / 100))
-              : (it.product?.price || 0)));
+    const resolved = resolveProductPricing(it.product, {
+      selectedSize: it.selectedSize,
+      selectedType: it.selectedType,
+    });
+    const effPrice = it.unitPrice !== undefined && Number.isFinite(Number(it.unitPrice))
+      ? Number(it.unitPrice)
+      : resolved.sellingPrice;
     
     cartSubtotal += effPrice * qty;
     totalUnits += qty;

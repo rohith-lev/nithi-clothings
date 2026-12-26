@@ -2,6 +2,7 @@ import React, { useState, useEffect, createContext, useContext, useRef, useMemo 
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAdminAuth } from "../../services/auth";
 import { adminApi } from "../../services/api";
+import { resolveProductPricing } from "../../lib/pricing";
 import type { Product } from "../../types/store";
 import {
   unlockAdminAudio,
@@ -373,7 +374,7 @@ export default function AdminLayout() {
       )
       .slice(0, 8)
       .map((p) => {
-        const finalPr = p.finalPrice || (p.discount > 0 ? Math.round(p.price * (1 - p.discount / 100)) : p.price);
+        const finalPr = resolveProductPricing(p).sellingPrice;
         return {
           id: `product-${p.id}`,
           type: "product" as const,

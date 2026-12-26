@@ -6,6 +6,7 @@ import Booking from "@/lib/models/Booking";
 import InventoryTransaction from "@/lib/models/InventoryTransaction";
 import ComboOffer from "@/lib/models/ComboOffer";
 import ShippingRule from "@/lib/models/ShippingRule";
+import { normalizePricing } from "@/lib/pricing";
 
 export async function getAllBackupData() {
   const [products, orders, customers, bookings, inventoryTx, combos, shippingRules] =
@@ -46,8 +47,8 @@ export async function generateExcelBackup(): Promise<Buffer> {
 
   const productsSheetData = (data.products as Array<Record<string, unknown>>).map((p) => ({
     "Product ID": p.id, Name: p.name, SKU: p.sku || p.code, Category: p.category, Subcategory: p.subcategory || "",
-    "Selling Price (₹)": (p.finalPrice || p.price) as number, "MRP (₹)": (p.mrp || p.price) as number,
-    "Discount (%)": (p.discount || 0) as number, Stock: (p.stock ?? 0) as number,
+    "Selling Price (₹)": normalizePricing(p.mrp, p.price).sellingPrice, "MRP (₹)": normalizePricing(p.mrp, p.price).mrp,
+    "Discount (%)": normalizePricing(p.mrp, p.price).discountPercent, Stock: (p.stock ?? 0) as number,
     "Stock Status": (p.stock as number) <= 0 ? "OUT OF STOCK" : (p.stock as number) <= 10 ? "LOW STOCK" : "IN STOCK",
     Color: p.color || ((p.colors as string[] | undefined)?.[0]) || "", Sizes: ((p.sizes as string[] | undefined) || []).join(", "),
     Status: p.status, "Created Date": p.createdAt ? new Date(p.createdAt as string).toLocaleDateString("en-IN") : "",
@@ -183,7 +184,8 @@ export async function executeSafeImport(validRecords: Record<string, unknown>[],
             await existing.save(); updated++; continue;
           }
         }
-        await new Product({ ...rec, id: rec.id || `p${Date.now().toString().slice(-6)}`, finalPrice: Math.max(0, Math.round((rec.price as number) - ((rec.price as number) * ((rec.discount as number) || 0)) / 100)), inStock: ((rec.stock as number) || 0) > 0, status: (rec.stock as number) === 0 ? "OUT OF STOCK" : rec.status || "ACTIVE", sizes: ["Free Size"], colors: [rec.color || "Standard"], images: ["https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400&h=500&fit=crop"], coverImage: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400&h=500&fit=crop", updatedAt: new Date() }).save();
+        const importedPricing = normalizePricing(rec.mrp, rec.price);
+        await new Product({ ...rec, id: rec.id || `p${Date.now().toString().slice(-6)}`, price: importedPricing.price, mrp: importedPricing.mrp, discount: importedPricing.discountPercent, discountValue: importedPricing.discountPercent, discountType: "percentage", finalPrice: importedPricing.finalPrice, inStock: ((rec.stock as number) || 0) > 0, status: (rec.stock as number) === 0 ? "OUT OF STOCK" : rec.status || "ACTIVE", sizes: ["Free Size"], colors: [rec.color || "Standard"], images: ["https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400&h=500&fit=crop"], coverImage: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400&h=500&fit=crop", updatedAt: new Date() }).save();
         imported++;
       } catch (e) { failed++; errorDetails.push(`Failed on "${rec.name}": ${(e as Error).message}`); }
     }

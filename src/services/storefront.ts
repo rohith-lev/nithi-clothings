@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { Product, Category } from "../types/store";
+import { normalizeProductPricingFields } from "../lib/pricing";
 
 // Centralized reactive client-side category store
 let cachedCategories: Category[] = [];
@@ -217,7 +218,9 @@ export function useStoreProducts() {
     try {
       const data = await safeJsonFetch<{ success?: boolean; data?: Product[] }>("/api/products?activeOnly=true");
       if (data && data.success && Array.isArray(data.data)) {
-        const clean = data.data.filter((p: Product) => p && !isPriyaItem(p));
+        const clean = data.data
+          .filter((p: Product) => p && !isPriyaItem(p))
+          .map((p: Product) => normalizeProductPricingFields(p));
         cachedProducts = clean;
         setProducts(clean);
         productListeners.forEach((listener) => listener([...clean]));
@@ -297,7 +300,7 @@ export function useStoreProduct(id?: string) {
     try {
       const data = await safeJsonFetch<{ success?: boolean; data?: Product }>(`/api/products/${encodeURIComponent(id)}`);
       if (data && data.success && data.data && !isPriyaItem(data.data)) {
-        setProduct(data.data);
+        setProduct(normalizeProductPricingFields(data.data));
       } else if (!local) {
         const allData = await safeJsonFetch<{ success?: boolean; data?: any[] }>("/api/products?activeOnly=true");
         if (allData && allData.success && Array.isArray(allData.data)) {
@@ -311,7 +314,7 @@ export function useStoreProduct(id?: string) {
                 (p._id && String(p._id).toLowerCase() === clean) ||
                 (p.name && p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === clean))
           );
-          if (matched) setProduct(matched);
+          if (matched) setProduct(normalizeProductPricingFields(matched));
           else setProduct(undefined);
         }
       }

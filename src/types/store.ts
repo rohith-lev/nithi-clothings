@@ -154,11 +154,63 @@ export interface CustomerData {
   registrationDate?: string;
 }
 
+export type ReturnRecordType = "RETURN" | "REFUND" | "EXCHANGE" | "RESALE";
+
+export type ReturnRecordStatus =
+  | "PENDING_APPROVAL"
+  | "PICKUP_SCHEDULED"
+  | "APPROVED_PICKUP_SCHEDULED"
+  | "REFUND_COMPLETED"
+  | "EXCHANGE_COMPLETED"
+  | "RESALE_LISTED"
+  | "REJECTED"
+  | "DELETED";
+
+export interface ReturnRecord {
+  id: string;
+  type: ReturnRecordType;
+  orderId: string;
+  customer: string;
+  product: string;
+  reason?: string;
+  amount?: number;
+  status: ReturnRecordStatus;
+  previousStatus?: string;
+  date?: string;
+  notes?: string;
+  isDeleted?: boolean;
+  deletedAt?: string | null;
+  archivedAt?: string | null;
+  deletedBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ReturnCounts {
+  active: number;
+  archived: number;
+  total: number;
+  totalAmountActive: number;
+  totalAmountArchived: number;
+  totalLedgerAmount: number;
+}
+
 export interface AuditLog {
   id: string;
   adminName: string;
   action: string;
-  targetType: "PRODUCT" | "STOCK" | "PRICING" | "COMBO" | "SHIPPING" | "COD" | "ORDER";
+  targetType:
+    | "PRODUCT"
+    | "STOCK"
+    | "PRICING"
+    | "COMBO"
+    | "SHIPPING"
+    | "COD"
+    | "ORDER"
+    | "RETURN"
+    | "REFUND"
+    | "EXCHANGE"
+    | "RESALE";
   targetId: string;
   targetName: string;
   oldValue: string;

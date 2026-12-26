@@ -4,6 +4,7 @@ import { useStoreProducts, useStoreCategories } from "../services/storefront";
 import ProductCard from "../components/ProductCard";
 import CircularCategoryBrowser from "../components/CircularCategoryBrowser";
 import SEO from "../components/SEO";
+import { resolveProductPricing } from "../lib/pricing";
 
 export default function Home() {
   const navigate = useNavigate();
@@ -94,7 +95,9 @@ export default function Home() {
   // Specific curated product subsets for non-filtered default home view
   const newArrivals = activeProducts.filter((p) => p.newArrival || p.isNew).slice(0, 8);
   const bestsellers = activeProducts.filter((p) => p.isBestSeller).slice(0, 8);
-  const trendingProducts = activeProducts.filter((p) => p.discount >= 15 || p.isBestSeller || p.rating >= 4.7).slice(0, 8);
+  const trendingProducts = activeProducts
+    .filter((p) => resolveProductPricing(p).discountPercent >= 15 || p.isBestSeller || p.rating >= 4.7)
+    .slice(0, 8);
 
   const displayedProducts = (() => {
     if (activeTab === "bestseller") {
@@ -132,7 +135,7 @@ export default function Home() {
         </svg>
       ),
       title: "Pan-India Express Delivery",
-      desc: "Fast dispatch with Cash on Delivery (COD) and free shipping on orders above ₹999.",
+      desc: "Fast dispatch with Cash on Delivery (COD) and complimentary FREE express shipping on all orders.",
     },
     {
       icon: (

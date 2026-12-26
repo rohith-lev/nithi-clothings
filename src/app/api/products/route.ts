@@ -7,6 +7,7 @@ import InventoryTransaction from "@/lib/models/InventoryTransaction";
 import AuditLog from "@/lib/models/AuditLog";
 import { requireAdmin, escapeRegex } from "@/lib/auth";
 import { saveMediaBuffer } from "@/lib/mediaStorage";
+import { normalizePricing, normalizeProductPricingFields } from "@/lib/pricing";
 
 export async function GET(request: NextRequest) {
   try {
@@ -63,8 +64,9 @@ export async function GET(request: NextRequest) {
         .filter((img) => !img.startsWith("blob:") && !img.includes("__LOCAL_") && img !== "null" && img !== "undefined" && img !== "[object Object]");
       const cleanList = Array.from(new Set(valid));
       const finalImages = cleanList.length > 0 ? cleanList : [FALLBACK_PRODUCT_IMAGE];
+      const normalized = normalizeProductPricingFields(p);
       return {
-        ...p,
+        ...normalized,
         coverImage: finalImages[0],
         images: finalImages,
       };
@@ -249,6 +251,17 @@ export async function POST(request: NextRequest) {
         }));
       if (productData.productTypes.length === 0) delete productData.productTypes;
     }
+
+    // Canonicalize pricing & validate (never double-discount or silently invert MRP/selling price)
+    const normalizedPricingPayload = normalizeProductPricingFields(productData);
+    const pricingCheck = normalizePricing(normalizedPricingPayload.mrp, normalizedPricingPayload.price);
+    if (pricingCheck.isInvalid) {
+      return NextResponse.json(
+        { success: false, error: pricingCheck.warnings.join(" ") },
+        { status: 400 }
+      );
+    }
+    productData = normalizedPricingPayload;
 
     const savedProduct = await Product.findOneAndUpdate(
       { id: productData.id },

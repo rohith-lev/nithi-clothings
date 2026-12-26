@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { adminApi } from "../../services/api";
+import { resolveProductPricing } from "../../lib/pricing";
 import type { Product } from "../../types/store";
 
 export default function AdminReports() {
@@ -10,12 +11,15 @@ export default function AdminReports() {
     adminApi.getProducts().then((list) => setProducts(list));
   }, []);
 
-  const totalStockVal = products.reduce((acc, p) => acc + (p.price * (p.stock || 0)), 0);
+  const totalStockVal = products.reduce((acc, p) => acc + (resolveProductPricing(p).sellingPrice * (p.stock || 0)), 0);
 
   const handleExport = (type: string) => {
     const csvContent = "data:text/csv;charset=utf-8," + 
-      "Product,SKU,Category,Price,Discount,Stock,Status\n" +
-      products.map(p => `"${p.name}","${p.sku}","${p.category}",${p.price},${p.discount}%,${p.stock},"${p.status}"`).join("\n");
+      "Product,SKU,Category,MRP,Selling Price,Discount,Stock,Status\n" +
+      products.map(p => {
+        const pr = resolveProductPricing(p);
+        return `"${p.name}","${p.sku}","${p.category}",${pr.mrp},${pr.sellingPrice},${pr.discountPercent}%,${p.stock},"${p.status}"`;
+      }).join("\n");
     
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");

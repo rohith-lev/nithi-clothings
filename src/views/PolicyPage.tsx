@@ -65,9 +65,8 @@ const POLICIES: Record<string, PolicyContent> = {
       {
         heading: "3. Shipping Charges & Free Delivery",
         body: [
-          "Prepaid orders above ₹999 qualify for Complimentary Express Shipping pan-India.",
-          "Standard delivery charge of ₹50–₹70 applies to smaller orders based on courier distance.",
-          "Cash on Delivery (COD) is available with nominal advance payment to safeguard against transit refusal.",
+          "Enjoy complimentary FREE express shipping on all orders across India.",
+          "Cash on Delivery (COD) is available with a nominal 10% advance payment to safeguard against transit refusal.",
         ],
       },
       {

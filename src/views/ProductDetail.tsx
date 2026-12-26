@@ -7,6 +7,7 @@ import ImageZoomViewer from "../components/ImageZoomViewer";
 import RecentlyViewedSection from "../components/RecentlyViewedSection";
 import SEO from "../components/SEO";
 import { addRecentlyViewed, useRecentlyViewed } from "../utils/recentlyViewed";
+import { resolveProductPricing } from "../lib/pricing";
 
 const FALLBACK_DETAIL_IMG = "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800&fit=crop";
 
@@ -66,27 +67,32 @@ export default function ProductDetail() {
 
     let rawList: { size: string; price: number; mrp?: number; stock: number; sku?: string }[] = [];
     if (product.sizeOptions && product.sizeOptions.length > 0) {
-      rawList = product.sizeOptions.map((opt) => ({
-        size: opt.size,
-        price: opt.price || product.finalPrice || product.price,
-        mrp: opt.mrp || product.mrp,
-        stock: Number(opt.stock) || 0,
-        sku: opt.sku,
-      }));
+      rawList = product.sizeOptions.map((opt) => {
+        const optPricing = resolveProductPricing(product, { selectedSize: opt.size });
+        return {
+          size: opt.size,
+          price: optPricing.sellingPrice,
+          mrp: optPricing.mrp,
+          stock: Number(opt.stock) || 0,
+          sku: opt.sku,
+        };
+      });
     } else if (product.sizes && product.sizes.length > 0) {
       const perSizeStock = Math.max(1, Math.floor((product.stock || 10) / product.sizes.length));
+      const basePricing = resolveProductPricing(product);
       rawList = product.sizes.map((sz) => ({
         size: sz,
-        price: product.finalPrice || product.price,
-        mrp: product.mrp,
+        price: basePricing.sellingPrice,
+        mrp: basePricing.mrp,
         stock: perSizeStock,
       }));
     } else {
+      const basePricing = resolveProductPricing(product);
       rawList = [
         {
           size: "Free Size",
-          price: product.finalPrice || product.price,
-          mrp: product.mrp,
+          price: basePricing.sellingPrice,
+          mrp: basePricing.mrp,
           stock: product.stock ?? 10,
         },
       ];
@@ -116,19 +122,17 @@ export default function ProductDetail() {
     (s) => s.size && s.size.toLowerCase() === selectedSize.toLowerCase()
   );
 
-  // Price resolution: type price > size price > product price
-  const rawTypePrice = activeType ? Number(activeType.price) || 0 : 0;
-  const rawSizePrice = activeSizeOption ? Number(activeSizeOption.price) : Number(product?.price || 0);
-  const basePrice = rawTypePrice > 0 ? rawTypePrice : rawSizePrice;
-  const rawMrp =
-    (activeType?.mrp ? Number(activeType.mrp) : 0) ||
-    (activeSizeOption?.mrp ? Number(activeSizeOption.mrp) : 0) ||
-    Number(product?.mrp || product?.price || basePrice);
-
-  const effectivePrice = basePrice;
-  const mrp = Math.max(rawMrp, effectivePrice);
-  const discountPercent = mrp > effectivePrice ? Math.round(((mrp - effectivePrice) / mrp) * 100) : 0;
-  const savingsAmount = mrp > effectivePrice ? (mrp - effectivePrice) * quantity : 0;
+  // Price resolution via single source of truth: active type > size option > product.
+  // Never double-discount or invert MRP/selling price.
+  const resolvedPricing = resolveProductPricing(product, {
+    selectedSize,
+    selectedType: activeType?.name || null,
+  });
+  const effectivePrice = resolvedPricing.sellingPrice;
+  const mrp = resolvedPricing.mrp;
+  const hasDiscount = resolvedPricing.hasDiscount;
+  const discountPercent = resolvedPricing.discountPercent;
+  const savingsAmount = hasDiscount ? resolvedPricing.discountAmount * quantity : 0;
 
   // Stock resolution: type stock > size stock > product stock
   const sizeStock = activeSizeOption ? Number(activeSizeOption.stock) : 0;
@@ -402,7 +406,7 @@ export default function ProductDetail() {
                 <span className="font-price text-3xl sm:text-4xl font-bold text-[#064E3B] tracking-[-0.02em]">
                   ₹{(effectivePrice * quantity).toLocaleString("en-IN")}
                 </span>
-                {mrp > effectivePrice && (
+                {hasDiscount && (
                   <span className="font-price text-base text-[#5C635E] line-through font-normal">₹{(mrp * quantity).toLocaleString("en-IN")}</span>
                 )}
               </div>
@@ -584,25 +588,63 @@ export default function ProductDetail() {
               </div>
             )}
 
-            {/* Customer Reassurance Guarantees */}
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-[#E8E2D5] text-[11px] font-semibold text-stone-700 shadow-2xs">
-                <span className="text-base">🚚</span>
-                <span>Free Delivery Above ₹999</span>
+            {/* Product Description & Specifications Accordions */}
+            {((product.description || "").trim() || (product.specialFeatures || "").trim()) && (
+              <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8E2D5] overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveAccordion(activeAccordion === "description" ? "" : "description")}
+                  className="w-full p-4 text-left flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#064E3B] cursor-pointer"
+                >
+                  <span>Product Description</span>
+                  <span>{activeAccordion === "description" ? "−" : "+"}</span>
+                </button>
+                {activeAccordion === "description" && (
+                  <div className="px-4 pb-4 pt-3 text-xs sm:text-[13px] text-[#5C635E] leading-relaxed border-t border-[#E8E2D5]/50 space-y-2.5">
+                    {(product.description || "").trim() && (
+                      <p className="whitespace-pre-line text-[#171A18]/90">
+                        {(product.description || "").trim()}
+                      </p>
+                    )}
+                    {(product.specialFeatures || "").trim() && (
+                      <div className="pt-2 border-t border-[#E8E2D5]/50">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B] block mb-1">
+                          Special Features
+                        </span>
+                        <p className="whitespace-pre-line text-[#5C635E]">
+                          {(product.specialFeatures || "").trim()}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-[#E8E2D5] text-[11px] font-semibold text-stone-700 shadow-2xs">
-                <span className="text-base">💵</span>
-                <span>Cash on Delivery</span>
+            )}
+
+            {specs.length > 0 && (
+              <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8E2D5] overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveAccordion(activeAccordion === "specs" ? "" : "specs")}
+                  className="w-full p-4 text-left flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#064E3B] cursor-pointer"
+                >
+                  <span>Product Specifications</span>
+                  <span>{activeAccordion === "specs" ? "−" : "+"}</span>
+                </button>
+                {activeAccordion === "specs" && (
+                  <div className="px-4 pb-4 pt-3 border-t border-[#E8E2D5]/50">
+                    <dl className="divide-y divide-[#E8E2D5]/50 text-xs">
+                      {specs.map((spec) => (
+                        <div key={spec.label} className="py-2 flex items-start justify-between gap-4">
+                          <dt className="font-semibold text-[#5C635E] shrink-0">{spec.label}</dt>
+                          <dd className="text-[#171A18] text-right">{spec.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-[#E8E2D5] text-[11px] font-semibold text-stone-700 shadow-2xs">
-                <span className="text-base">🔄</span>
-                <span>Easy 7-Day Exchange</span>
-              </div>
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-[#E8E2D5] text-[11px] font-semibold text-stone-700 shadow-2xs">
-                <span className="text-base">🌿</span>
-                <span>100% Breathable Fabric</span>
-              </div>
-            </div>
+            )}
 
             <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8E2D5] overflow-hidden shadow-2xs">
               <button
@@ -617,7 +659,7 @@ export default function ProductDetail() {
                 <div className="px-4 pb-4 pt-3 text-xs text-[#5C635E] leading-relaxed border-t border-[#E8E2D5]/50 space-y-1.5">
                   <p>• 7-day easy exchange on unused products with original packaging.</p>
                   <p>• Refunds issued to the original payment method within 5–7 business days of quality check.</p>
-                  <Link to="/refund-policy" className="inline-block mt-1 font-bold text-[#064E3B] underline">Read full Refund & Return Policy →</Link>
+                  <Link to="/return-policy" className="inline-block mt-1 font-bold text-[#064E3B] underline">Read full Refund & Return Policy →</Link>
                 </div>
               )}
             </div>
@@ -644,7 +686,7 @@ export default function ProductDetail() {
               <span className="font-display font-bold text-sm sm:text-base text-[#064E3B] whitespace-nowrap">
                 ₹{(effectivePrice * quantity).toLocaleString("en-IN")}
               </span>
-              {mrp > effectivePrice && (
+              {hasDiscount && (
                 <span className="text-[10px] text-stone-400 line-through hidden min-[360px]:inline">
                   ₹{mrp.toLocaleString("en-IN")}
                 </span>

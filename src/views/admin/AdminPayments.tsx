@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { adminApi } from "../../services/api";
+import type { ReturnCounts } from "../../types/store";
 import { SparklesIcon, CheckIcon, TrashIcon } from "../../components/admin/AdminIcons";
 
 export default function AdminPayments() {
@@ -11,6 +13,27 @@ export default function AdminPayments() {
     { id: "TXN-90215", orderId: "NC-10029", customer: "Shalini K.", method: "UPI / PhonePe", amount: 899, status: "SUCCESS", date: "09 Sep 2026, 11:20 AM" },
   ]);
   const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
+  const [returnSummary, setReturnSummary] = useState<ReturnCounts>({
+    active: 0,
+    archived: 0,
+    total: 0,
+    totalAmountActive: 0,
+    totalAmountArchived: 0,
+    totalLedgerAmount: 0,
+  });
+
+  useEffect(() => {
+    adminApi
+      .getReturns({ view: "all" })
+      .then((res) => {
+        if (res?.success && res?.counts) {
+          setReturnSummary(res.counts);
+        }
+      })
+      .catch(() => {
+        // Safe fallback if returns endpoint is unavailable or records are archived
+      });
+  }, []);
 
   const handleDelete = (id: string) => {
     if (confirm(`Delete transaction ${id}?`)) {
@@ -52,7 +75,7 @@ export default function AdminPayments() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="p-5 rounded-3xl bg-white border border-stone-200 shadow-2xs">
           <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Total Sales Today</p>
           <p className="text-2xl font-bold font-sans text-stone-900 mt-1">₹18,450</p>
@@ -69,6 +92,16 @@ export default function AdminPayments() {
           <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Pending COD Balance</p>
           <p className="text-2xl font-bold font-sans text-amber-900 mt-1">₹6,420</p>
           <span className="text-[11px] text-amber-700 font-medium">Due upon courier delivery</span>
+        </div>
+
+        <div className="p-5 rounded-3xl bg-white border border-stone-200 shadow-2xs">
+          <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Returns / Refunds Ledger</p>
+          <p className="text-2xl font-bold font-sans text-stone-900 mt-1">
+            ₹{Number(returnSummary?.totalLedgerAmount || 0).toLocaleString("en-IN")}
+          </p>
+          <span className="text-[11px] text-stone-500 font-medium">
+            {returnSummary?.active || 0} active · {returnSummary?.archived || 0} archived (preserved)
+          </span>
         </div>
       </div>
 

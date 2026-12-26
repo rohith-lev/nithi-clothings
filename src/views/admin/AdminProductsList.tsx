@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { adminApi, type ProductFilters, type ProductSort } from "../../services/api";
 import type { Product, Category } from "../../types/store";
+import { normalizePricing, resolveProductPricing } from "../../lib/pricing";
 import {
   SearchIcon,
   FilterIcon,
@@ -56,16 +57,16 @@ export default function AdminProductsList() {
   // Quick Edit Modal State
   const [quickEditProduct, setQuickEditProduct] = useState<Product | null>(null);
   const [quickForm, setQuickForm] = useState<{
+    mrp: number;
     price: number;
-    discount: number;
     stock: number;
     sizes: string[];
     status: Product["status"];
     newArrival: boolean;
     isBestSeller: boolean;
   }>({
+    mrp: 0,
     price: 0,
-    discount: 0,
     stock: 0,
     sizes: [],
     status: "ACTIVE",
@@ -84,8 +85,8 @@ export default function AdminProductsList() {
     name: string;
     actionDescription: string;
     previousData: {
+      mrp: number;
       price: number;
-      discount: number;
       stock: number;
       sizes: string[];
       status: Product["status"];
@@ -182,7 +183,7 @@ export default function AdminProductsList() {
       } else {
         inStock++;
       }
-      const price = p.finalPrice || (p.discount > 0 ? Math.round(p.price * (1 - p.discount / 100)) : p.price);
+      const price = resolveProductPricing(p).sellingPrice;
       totalValuation += price * s;
     });
 
@@ -191,11 +192,12 @@ export default function AdminProductsList() {
 
   // Handle Quick Edit Open
   const handleOpenQuickEdit = (p: Product) => {
+    const resolved = resolveProductPricing(p);
     setQuickEditProduct(p);
     setOriginalQuickSnapshot(p);
     setQuickForm({
-      price: p.price,
-      discount: p.discount || 0,
+      mrp: resolved.mrp,
+      price: resolved.sellingPrice,
       stock: p.stock ?? 0,
       sizes: p.sizes && Array.isArray(p.sizes) ? [...p.sizes] : [],
       status: p.status || "ACTIVE",
@@ -219,13 +221,20 @@ export default function AdminProductsList() {
   const handleSaveQuickEdit = async () => {
     if (!quickEditProduct) return;
 
+    const quickCheck = normalizePricing(quickForm.mrp, quickForm.price);
+    if (quickCheck.isInvalid) {
+      alert(quickCheck.warnings.join(" "));
+      return;
+    }
+
+    const prevResolved = resolveProductPricing(quickEditProduct);
     setUndoHistory({
       id: quickEditProduct.id,
       name: quickEditProduct.name,
       actionDescription: "Quick Edit",
       previousData: {
-        price: quickEditProduct.price,
-        discount: quickEditProduct.discount || 0,
+        mrp: prevResolved.mrp,
+        price: prevResolved.sellingPrice,
         stock: quickEditProduct.stock ?? 0,
         sizes: [...(quickEditProduct.sizes || [])],
         status: quickEditProduct.status || "ACTIVE",
@@ -247,13 +256,14 @@ export default function AdminProductsList() {
   // Handle 1-click Fast Restock with Undo Capture
   const handleFastRestock = async (p: Product, addAmount: number) => {
     const newStock = Math.max(0, (p.stock || 0) + addAmount);
+    const prevResolved = resolveProductPricing(p);
     setUndoHistory({
       id: p.id,
       name: p.name,
       actionDescription: `Restock (+${addAmount})`,
       previousData: {
-        price: p.price,
-        discount: p.discount || 0,
+        mrp: prevResolved.mrp,
+        price: prevResolved.sellingPrice,
         stock: p.stock ?? 0,
         sizes: [...(p.sizes || [])],
         status: p.status || "ACTIVE",
@@ -363,13 +373,14 @@ export default function AdminProductsList() {
   // Toggle Enable / Disable Status with Undo
   const handleToggleStatus = async (p: Product) => {
     const newStatus = p.status === "ACTIVE" ? "DRAFT" : "ACTIVE";
+    const prevResolved = resolveProductPricing(p);
     setUndoHistory({
       id: p.id,
       name: p.name,
       actionDescription: `Status change to ${newStatus}`,
       previousData: {
-        price: p.price,
-        discount: p.discount || 0,
+        mrp: prevResolved.mrp,
+        price: prevResolved.sellingPrice,
         stock: p.stock ?? 0,
         sizes: [...(p.sizes || [])],
         status: p.status || "ACTIVE",
@@ -422,10 +433,8 @@ export default function AdminProductsList() {
     }
   };
 
-  const calculatedFinalPrice = Math.max(
-    0,
-    Math.round(quickForm.price - (quickForm.price * (quickForm.discount || 0)) / 100)
-  );
+  const quickPricing = normalizePricing(quickForm.mrp, quickForm.price);
+  const calculatedFinalPrice = quickPricing.sellingPrice;
 
   return (
     <div className="space-y-7 pb-24 max-w-[1600px] mx-auto">
@@ -891,7 +900,8 @@ export default function AdminProductsList() {
                     const isSelected = selectedIds.includes(p.id);
                     const isLow = (p.stock || 0) <= 10 && (p.stock || 0) > 0;
                     const isOut = (p.stock || 0) <= 0;
-                    const finalPr = p.finalPrice || (p.discount > 0 ? Math.round(p.price * (1 - p.discount / 100)) : p.price);
+                    const resolvedPr = resolveProductPricing(p);
+                    const finalPr = resolvedPr.sellingPrice;
                     const coverImg = p.coverImage || p.images?.[0] || "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=200&h=200&fit=crop";
 
                     return (
@@ -989,13 +999,13 @@ export default function AdminProductsList() {
                           <div className="font-mono font-bold text-stone-900 text-xs tracking-tight">
                             ₹{finalPr.toLocaleString("en-IN")}
                           </div>
-                          {p.discount > 0 ? (
+                          {resolvedPr.hasDiscount ? (
                             <div className="flex items-center gap-1 mt-0.5">
                               <span className="font-mono text-[10px] text-stone-400 line-through">
-                                ₹{p.price.toLocaleString("en-IN")}
+                                ₹{resolvedPr.mrp.toLocaleString("en-IN")}
                               </span>
                               <span className="inline-block px-1 py-0.2 rounded bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[8px] tracking-tight">
-                                {p.discount}% OFF
+                                {resolvedPr.discountPercent}% OFF
                               </span>
                             </div>
                           ) : (
@@ -1154,7 +1164,8 @@ export default function AdminProductsList() {
         /* Visual Grid Card View */
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
           {paginatedProducts.map((p) => {
-            const finalPr = p.finalPrice || (p.discount > 0 ? Math.round(p.price * (1 - p.discount / 100)) : p.price);
+            const resolvedPr = resolveProductPricing(p);
+            const finalPr = resolvedPr.sellingPrice;
             const isLow = (p.stock || 0) <= 10 && (p.stock || 0) > 0;
             const isOut = (p.stock || 0) <= 0;
             const coverImg = p.coverImage || p.images?.[0] || "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400&h=500&fit=crop";
@@ -1257,15 +1268,15 @@ export default function AdminProductsList() {
                       <span className="text-lg font-black text-stone-900">
                         ₹{finalPr.toLocaleString("en-IN")}
                       </span>
-                      {p.discount > 0 && (
+                      {resolvedPr.hasDiscount && (
                         <span className="text-[10px] text-stone-400 line-through ml-1.5">
-                          ₹{p.price.toLocaleString("en-IN")}
+                          ₹{resolvedPr.mrp.toLocaleString("en-IN")}
                         </span>
                       )}
                     </div>
-                    {p.discount > 0 && (
+                    {resolvedPr.hasDiscount && (
                       <span className="text-[10px] text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                        {p.discount}% OFF
+                        {resolvedPr.discountPercent}% OFF
                       </span>
                     )}
                   </div>
@@ -1374,43 +1385,52 @@ export default function AdminProductsList() {
             </div>
 
             <div className="space-y-4 text-xs">
-              {/* Price & Discount */}
+              {/* MRP & Selling Price */}
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
                   <label className="block font-bold text-stone-700 mb-1.5">Original MRP Price (₹)</label>
                   <input
                     type="number"
                     min="0"
-                    value={quickForm.price}
-                    onChange={(e) => setQuickForm({ ...quickForm, price: Number(e.target.value) })}
+                    value={quickForm.mrp}
+                    onChange={(e) => setQuickForm({ ...quickForm, mrp: Number(e.target.value) })}
                     className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl font-bold text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900/10 focus:border-stone-900"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1.5">Discount Percentage (%)</label>
+                  <label className="block font-bold text-stone-700 mb-1.5">Selling Price (₹)</label>
                   <input
                     type="number"
                     min="0"
-                    max="100"
-                    value={quickForm.discount}
-                    onChange={(e) => setQuickForm({ ...quickForm, discount: Number(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl font-bold text-rose-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    value={quickForm.price}
+                    onChange={(e) => setQuickForm({ ...quickForm, price: Number(e.target.value) })}
+                    className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl font-bold text-[#064E3B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                   />
                 </div>
               </div>
 
-              {/* Calculated Final Price Card */}
+              {quickPricing.isInvalid && (
+                <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  ⚠ {quickPricing.warnings.join(" ")}
+                </p>
+              )}
+
+              {/* Calculated Selling Price & Auto Discount Card */}
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider">
-                    Calculated Selling Price
+                    Storefront Selling Price
                   </span>
-                  <p className="text-[10px] text-emerald-700 font-medium">Customer pays on checkout</p>
+                  <p className="text-[10px] text-emerald-700 font-medium">
+                    {quickPricing.hasDiscount
+                      ? `${quickPricing.discountPercent}% OFF (Auto-calculated from MRP)`
+                      : "No discount applied"}
+                  </p>
                 </div>
                 <div className="text-right">
                   <span className="text-xl font-black text-emerald-800">₹{calculatedFinalPrice}</span>
-                  {quickForm.discount > 0 && (
-                    <span className="text-[10px] text-stone-400 line-through block">₹{quickForm.price}</span>
+                  {quickPricing.hasDiscount && (
+                    <span className="text-[10px] text-stone-400 line-through block">₹{quickPricing.mrp}</span>
                   )}
                 </div>
               </div>
@@ -1484,9 +1504,10 @@ export default function AdminProductsList() {
                 type="button"
                 onClick={() => {
                   if (originalQuickSnapshot) {
+                    const snapPr = resolveProductPricing(originalQuickSnapshot);
                     setQuickForm({
-                      price: originalQuickSnapshot.price,
-                      discount: originalQuickSnapshot.discount || 0,
+                      mrp: snapPr.mrp,
+                      price: snapPr.sellingPrice,
                       stock: originalQuickSnapshot.stock ?? 0,
                       sizes: [...(originalQuickSnapshot.sizes || [])],
                       status: originalQuickSnapshot.status || "ACTIVE",
@@ -1639,7 +1660,7 @@ export default function AdminProductsList() {
               Apply Bulk Discount
             </h3>
             <p className="text-xs text-stone-600">
-              Enter the discount percentage to apply to all <strong>{selectedIds.length}</strong> selected garments:
+              Enter the discount percentage <strong>off MRP</strong> to set selling prices for all <strong>{selectedIds.length}</strong> selected garments:
             </p>
             <div>
               <input
