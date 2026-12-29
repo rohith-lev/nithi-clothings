@@ -5,6 +5,7 @@ import { useCart } from "../store/cart";
 import ProductCard from "../components/ProductCard";
 import ImageZoomViewer from "../components/ImageZoomViewer";
 import RecentlyViewedSection from "../components/RecentlyViewedSection";
+import SizeFinderModal from "../components/SizeFinderModal";
 import SEO from "../components/SEO";
 import { addRecentlyViewed, useRecentlyViewed } from "../utils/recentlyViewed";
 import { resolveProductPricing } from "../lib/pricing";
@@ -27,6 +28,7 @@ export default function ProductDetail() {
   const [activeAccordion, setActiveAccordion] = useState<string>("description");
   const [addedToast, setAddedToast] = useState(false);
   const [wishlistAnimate, setWishlistAnimate] = useState(false);
+  const [sizeFinderOpen, setSizeFinderOpen] = useState(false);
 
   const activeType = product?.productTypes && product.productTypes.length > 0
     ? product.productTypes[selectedTypeIdx] || product.productTypes[0]
@@ -192,11 +194,6 @@ export default function ProductDetail() {
     };
   };
 
-  const is350Offer =
-    effectivePrice === 350 ||
-    product?.price === 350 ||
-    Boolean(product?.name && product.name.includes("350"));
-
   const handleAddToCart = () => {
     const payload = buildCartItem();
     if (!payload || selectionOutOfStock) return;
@@ -312,7 +309,7 @@ export default function ProductDetail() {
     "@graph": [
       {
         "@type": "Product",
-        "@id": `https://nithiclothings.com/product/${product.id}#product`,
+        "@id": `https://nithicollections.com/product/${product.id}#product`,
         name: product.name,
         image: cleanGallery,
         description: product.description || `Shop ${product.name} at Nithi Collections.`,
@@ -320,7 +317,7 @@ export default function ProductDetail() {
         brand: { "@type": "Brand", name: product.brand || "Nithi Collections" },
         offers: {
           "@type": "Offer",
-          url: `https://nithiclothings.com/product/${product.id}`,
+          url: `https://nithicollections.com/product/${product.id}`,
           priceCurrency: "INR",
           price: effectivePrice,
           availability: selectionOutOfStock ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
@@ -402,18 +399,25 @@ export default function ProductDetail() {
 
             {/* Price card */}
             <div className="bg-[#FFFFFF] p-4 sm:p-5 rounded-2xl border border-[#E8E2D5] shadow-xs space-y-2">
-              <div className="flex flex-wrap items-baseline gap-3">
+              <div className="flex flex-wrap items-baseline gap-2.5">
                 <span className="font-price text-3xl sm:text-4xl font-bold text-[#064E3B] tracking-[-0.02em]">
                   ₹{(effectivePrice * quantity).toLocaleString("en-IN")}
                 </span>
                 {hasDiscount && (
                   <span className="font-price text-base text-[#5C635E] line-through font-normal">₹{(mrp * quantity).toLocaleString("en-IN")}</span>
                 )}
+                {hasDiscount && discountPercent > 0 && (
+                  <span className="font-sans rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+                    {discountPercent}% OFF
+                  </span>
+                )}
               </div>
               <div className="flex items-center justify-between font-sans text-xs pt-1 text-[#5C635E] border-t border-[#E8E2D5]/50">
                 <span>Inclusive of all taxes</span>
                 {savingsAmount > 0 && (
-                  <span className="font-semibold text-emerald-700">You save ₹{savingsAmount.toLocaleString("en-IN")}</span>
+                  <span className="font-semibold text-emerald-700">
+                    You save ₹{savingsAmount.toLocaleString("en-IN")} ({discountPercent}% OFF)
+                  </span>
                 )}
               </div>
             </div>
@@ -484,7 +488,13 @@ export default function ProductDetail() {
                   <span>Select Size:</span>
                   <span className="text-[#064E3B] font-bold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200">{selectedSize}</span>
                 </label>
-                {product.sizeChart && <span className="text-xs text-[#064E3B] underline cursor-pointer hover:text-[#C9A227] font-semibold">Size Guide</span>}
+                <button
+                  type="button"
+                  onClick={() => setSizeFinderOpen(true)}
+                  className="text-xs text-[#064E3B] underline cursor-pointer hover:text-[#C9A227] font-semibold"
+                >
+                  Size Finder & Guide
+                </button>
               </div>
 
               <div className="flex flex-wrap gap-2.5">
@@ -544,49 +554,31 @@ export default function ProductDetail() {
               </div>
             </div>
 
-            {/* Add to cart / Buy now (Omitted for ₹350 offer) */}
-            {is350Offer ? (
-              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-2">
-                <span className="text-xs font-bold text-amber-800 uppercase tracking-wider block">
-                  ✦ Special Catalog Promotion
-                </span>
-                <p className="text-xs text-amber-900">
-                  This exclusive ₹350 collection item is featured for catalog showroom browsing.
-                </p>
-                <Link
-                  to="/shop"
-                  className="inline-flex items-center justify-center gap-1.5 px-6 py-2.5 rounded-xl bg-[#064E3B] text-white font-button text-xs font-semibold hover:bg-[#0B3D2E] transition-colors shadow-xs"
-                >
-                  <span>Explore Available Collections</span>
-                  <span>→</span>
-                </Link>
-              </div>
-            ) : (
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  disabled={selectionOutOfStock}
-                  className={`flex-1 rounded-xl py-3.5 px-4 font-button text-xs sm:text-sm font-semibold tracking-[0.02em] shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${selectionOutOfStock
-                    ? "bg-slate-200 text-slate-400 cursor-not-allowed"
-                    : "border-2 border-[#064E3B] text-[#064E3B] bg-white hover:bg-emerald-50 active:scale-[0.99]"
-                    }`}
-                >
-                  {selectionOutOfStock ? "Out of Stock" : "Add to Bag"}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBuyNow}
-                  disabled={selectionOutOfStock}
-                  className={`flex-1 rounded-xl py-3.5 px-4 font-button text-xs sm:text-sm font-semibold tracking-[0.02em] transition-all shadow-sm cursor-pointer ${selectionOutOfStock
-                    ? "bg-slate-200 text-slate-400 cursor-not-allowed"
-                    : "bg-[#064E3B] hover:bg-[#0B3D2E] text-white active:scale-[0.99]"
-                    }`}
-                >
-                  Buy Now
-                </button>
-              </div>
-            )}
+            {/* Add to cart / Buy now */}
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={selectionOutOfStock}
+                className={`flex-1 rounded-xl py-3.5 px-4 font-button text-xs sm:text-sm font-semibold tracking-[0.02em] shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${selectionOutOfStock
+                  ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  : "border-2 border-[#064E3B] text-[#064E3B] bg-white hover:bg-emerald-50 active:scale-[0.99]"
+                  }`}
+              >
+                {selectionOutOfStock ? "Out of Stock" : "Add to Bag"}
+              </button>
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                disabled={selectionOutOfStock}
+                className={`flex-1 rounded-xl py-3.5 px-4 font-button text-xs sm:text-sm font-semibold tracking-[0.02em] transition-all shadow-sm cursor-pointer ${selectionOutOfStock
+                  ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  : "bg-[#064E3B] hover:bg-[#0B3D2E] text-white active:scale-[0.99]"
+                  }`}
+              >
+                Buy Now
+              </button>
+            </div>
 
             {/* Product Description & Specifications Accordions */}
             {((product.description || "").trim() || (product.specialFeatures || "").trim()) && (
@@ -666,20 +658,26 @@ export default function ProductDetail() {
           </div>
         </div>
 
-      {/* Related products */}
-      {relatedProducts.length > 0 && (
-        <div className="mt-16">
-          <h2 className="font-display text-xl font-bold text-[#064E3B] mb-5">You May Also Like</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {relatedProducts.map((p) => <ProductCard key={p.id} product={p} />)}
+        {/* Related products */}
+        {relatedProducts.length > 0 && (
+          <div className="mt-16">
+            <h2 className="font-display text-xl font-bold text-[#064E3B] mb-5">You May Also Like</h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {relatedProducts.map((p) => <ProductCard key={p.id} product={p} />)}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <RecentlyViewedSection products={recentProducts} />
+        <RecentlyViewedSection products={recentProducts} />
 
-      {/* Mobile Sticky Action Bar */}
-      {!is350Offer && (
+        <SizeFinderModal
+          isOpen={sizeFinderOpen}
+          onClose={() => setSizeFinderOpen(false)}
+          availableSizes={availableDisplaySizes.filter((s) => Number(s.stock) > 0).map((s) => s.size)}
+          onApplySize={(sz) => setSelectedSize(sz)}
+        />
+
+        {/* Mobile Sticky Action Bar */}
         <div className="lg:hidden fixed bottom-[57px] inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] px-3 py-2 flex items-center justify-between gap-2">
           <div className="min-w-0 shrink">
             <div className="flex items-baseline gap-1.5">
@@ -715,8 +713,7 @@ export default function ProductDetail() {
             </button>
           </div>
         </div>
-      )}
-    </div>
+      </div>
     </div>
   );
 }

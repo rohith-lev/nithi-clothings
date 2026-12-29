@@ -25,11 +25,12 @@ export default function Account() {
   const [isSearchingTrack, setIsSearchingTrack] = useState(false);
   const [copiedTrackId, setCopiedTrackId] = useState<string | null>(null);
 
-  // Sign In Form State (Individual Enter Boxes for Mobile Number & Email Address)
+  // Sign In / Sign Up Form State (all 5 fields strictly required)
+  const [authName, setAuthName] = useState("");
   const [authPhone, setAuthPhone] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
-  const [authName, setAuthName] = useState("");
+  const [authAddress, setAuthAddress] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -225,42 +226,55 @@ export default function Account() {
     }
   };
 
-  // Direct Sign In (with Mobile Number and/or Email Address)
+  // Account Sign In / Sign Up (all 5 fields strictly required; no OTP sign-in)
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = authName.trim();
     const cleanPhone = authPhone.replace(/[^0-9]/g, "").slice(0, 10);
-    const cleanEmail = authEmail.trim();
+    const cleanEmail = authEmail.trim().toLowerCase();
+    const cleanAddress = authAddress.trim();
 
-    if (!cleanPhone && !cleanEmail) {
-      setAuthError("Please enter your Mobile Number or Email Address.");
+    if (!cleanName) {
+      setAuthError("Full Name is required.");
       return;
     }
 
-    if (cleanPhone && cleanPhone.length !== 10) {
-      setAuthError("Please enter a valid 10-digit Indian Mobile Number (e.g. 98401 23456).");
+    if (!cleanPhone || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setAuthError("Please enter a valid 10-digit Indian Mobile Number.");
       return;
     }
 
-    if (cleanEmail && (!cleanEmail.includes("@") || !cleanEmail.includes("."))) {
-      setAuthError("Please enter a valid Email Address (e.g. name@example.com).");
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAuthError("Please enter a valid Email Address.");
+      return;
+    }
+
+    if (!authPassword || !authPassword.trim()) {
+      setAuthError("Password is required.");
+      return;
+    }
+
+    if (!cleanAddress) {
+      setAuthError("Delivery Address is required.");
       return;
     }
 
     setIsSubmitting(true);
     setAuthError(null);
 
-    const primaryIdentifier = cleanPhone || cleanEmail;
-    const res = await login(primaryIdentifier, authPassword, authName, {
+    const res = await login(cleanPhone, authPassword, cleanName, {
       phone: cleanPhone,
       email: cleanEmail,
+      address: cleanAddress,
     });
     setIsSubmitting(false);
 
     if (res.success) {
+      setAuthName("");
       setAuthPhone("");
       setAuthEmail("");
       setAuthPassword("");
-      setAuthName("");
+      setAuthAddress("");
       const redirectUrl = searchParams.get("redirect");
       if (redirectUrl) {
         navigate(redirectUrl);
@@ -1268,7 +1282,7 @@ export default function Account() {
             </div>
           </div>
         ) : (
-          /* Customer Sign In Portal (Email / Phone + Password & OTP Recovery) */
+          /* Customer Sign In / Sign Up Portal (Password Auth; email only for Forgot Password) */
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
             <div className="bg-[#FFFFFF] border-2 border-[#C9A227]/30 rounded-2xl p-6 sm:p-8 shadow-sm">
               <div className="mb-6">
@@ -1276,12 +1290,12 @@ export default function Account() {
                   Customer Portal
                 </span>
                 <h3 className="font-display text-2xl font-bold text-[#064E3B]">
-                  {showForgotPassword ? "Reset Your Password" : "Sign In to My Account"}
+                  {showForgotPassword ? "Reset Your Password" : "Sign In / Create Account"}
                 </h3>
                 <p className="text-xs text-[#5C635E] mt-1">
                   {showForgotPassword
-                    ? "Enter your registered email address or mobile number to receive a 6-digit OTP code."
-                    : "Enter your mobile number or email address to access your orders, track consignments, and manage saved delivery addresses."}
+                    ? "Enter your registered email address or mobile number to receive a password reset email."
+                    : "All fields below are required to sign in or create your Nithi Collections account."}
                 </p>
               </div>
 
@@ -1400,10 +1414,25 @@ export default function Account() {
                   )}
 
                   <form onSubmit={handleSignIn} className="space-y-4">
-                    {/* Individual Enter Box 1: Mobile Number */}
+                    {/* 1. Full Name (Required) */}
                     <div>
                       <label className="block text-xs font-bold text-[#171A18] uppercase tracking-wider mb-1.5">
-                        Mobile Number
+                        Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={authName}
+                        onChange={(e) => setAuthName(e.target.value)}
+                        placeholder="Enter your full name"
+                        className="w-full bg-[#FAF8F1] border border-[#E8E2D5] focus:border-[#C9A227] focus:bg-white rounded-xl px-4 py-3 text-sm text-[#171A18] focus:outline-none transition-colors"
+                      />
+                    </div>
+
+                    {/* 2. Mobile Number (Required, 10-digit Indian number) */}
+                    <div>
+                      <label className="block text-xs font-bold text-[#171A18] uppercase tracking-wider mb-1.5">
+                        Mobile Number *
                       </label>
                       <div className="flex items-center rounded-xl border border-[#E8E2D5] bg-[#FAF8F1] focus-within:border-[#C9A227] focus-within:bg-white overflow-hidden transition-colors">
                         <span className="px-3.5 py-3 bg-stone-100 text-stone-700 text-xs font-bold font-mono border-r border-[#E8E2D5] flex items-center gap-1 shrink-0 select-none">
@@ -1412,47 +1441,43 @@ export default function Account() {
                         </span>
                         <input
                           type="tel"
+                          required
                           maxLength={10}
+                          pattern="[6-9][0-9]{9}"
                           value={authPhone}
                           onChange={(e) => setAuthPhone(e.target.value.replace(/[^0-9]/g, "").slice(0, 10))}
-                          placeholder="e.g. 98401 23456"
+                          placeholder="10-digit Indian mobile number"
                           className="w-full bg-transparent px-4 py-3 text-sm font-mono text-[#171A18] placeholder:font-sans placeholder:text-stone-400 focus:outline-none"
                         />
                       </div>
                       <p className="text-[10px] text-[#5C635E] mt-1">
-                        10-digit mobile number for order delivery & tracking alerts.
+                        10-digit Indian mobile number for order delivery & tracking alerts.
                       </p>
                     </div>
 
-                    {/* Divider */}
-                    <div className="relative flex items-center justify-center my-2">
-                      <div className="w-full border-t border-[#E8E2D5]" />
-                      <span className="absolute bg-white px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400 select-none">
-                        OR / AND
-                      </span>
-                    </div>
-
-                    {/* Individual Enter Box 2: Email Address */}
+                    {/* 3. Email Address (Required) */}
                     <div>
                       <label className="block text-xs font-bold text-[#171A18] uppercase tracking-wider mb-1.5">
-                        Email Address
+                        Email Address *
                       </label>
                       <input
                         type="email"
+                        required
                         value={authEmail}
                         onChange={(e) => setAuthEmail(e.target.value)}
                         placeholder="e.g. customer@example.com"
                         className="w-full bg-[#FAF8F1] border border-[#E8E2D5] focus:border-[#C9A227] focus:bg-white rounded-xl px-4 py-3 text-sm text-[#171A18] focus:outline-none transition-colors"
                       />
                       <p className="text-[10px] text-[#5C635E] mt-1">
-                        Used for tax invoices, order receipts, and OTP password recovery.
+                        Used for tax invoices, order receipts, and password reset emails.
                       </p>
                     </div>
 
+                    {/* 4. Password (Required) */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="block text-xs font-bold text-[#171A18] uppercase tracking-wider">
-                          Password (Optional for Instant Sign-In)
+                          Password *
                         </label>
                         <button
                           type="button"
@@ -1469,6 +1494,7 @@ export default function Account() {
                       </div>
                       <input
                         type="password"
+                        required
                         value={authPassword}
                         onChange={(e) => setAuthPassword(e.target.value)}
                         placeholder="Enter password..."
@@ -1476,17 +1502,22 @@ export default function Account() {
                       />
                     </div>
 
+                    {/* 5. Delivery Address (Required) */}
                     <div>
                       <label className="block text-xs font-bold text-[#171A18] uppercase tracking-wider mb-1.5">
-                        Your Full Name (Optional)
+                        Delivery Address *
                       </label>
-                      <input
-                        type="text"
-                        value={authName}
-                        onChange={(e) => setAuthName(e.target.value)}
-                        placeholder="e.g. Priya Rajendran"
-                        className="w-full bg-[#FAF8F1] border border-[#E8E2D5] focus:border-[#C9A227] focus:bg-white rounded-xl px-4 py-3 text-sm text-[#171A18] focus:outline-none transition-colors"
+                      <textarea
+                        required
+                        rows={3}
+                        value={authAddress}
+                        onChange={(e) => setAuthAddress(e.target.value)}
+                        placeholder="Door/Flat No., Street, Area, City, State & PIN code"
+                        className="w-full bg-[#FAF8F1] border border-[#E8E2D5] focus:border-[#C9A227] focus:bg-white rounded-xl px-4 py-3 text-sm text-[#171A18] focus:outline-none transition-colors resize-none"
                       />
+                      <p className="text-[10px] text-[#5C635E] mt-1">
+                        Saved to your account profile for order deliveries.
+                      </p>
                     </div>
 
                     <button
@@ -1497,34 +1528,6 @@ export default function Account() {
                       {isSubmitting ? "Signing in..." : "Sign In to My Account →"}
                     </button>
                   </form>
-
-                  {/* Demo Quick Logins */}
-                  <div className="mt-8 pt-6 border-t border-[#E8E2D5]">
-                    <span className="text-[10px] uppercase font-bold text-[#5C635E] tracking-wider block mb-2">
-                      Instant One-Click Customer Login:
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { name: "Priya Rajendran", phone: "9840123456", email: "priya@example.com" },
-                        { name: "Saranya Devi", phone: "9789054321", email: "saranya@example.com" },
-                      ].map((demo) => (
-                        <button
-                          key={demo.phone}
-                          type="button"
-                          onClick={async () => {
-                            setAuthPhone(demo.phone);
-                            setAuthEmail(demo.email);
-                            setAuthName(demo.name);
-                            await login(demo.phone, "", demo.name, { phone: demo.phone, email: demo.email });
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-[#FAF8F1] border border-[#C9A227]/40 hover:bg-[#C9A227]/10 text-xs text-[#064E3B] font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
-                        >
-                          <span>👤</span>
-                          <span>{demo.name} ({demo.phone})</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                 </>
               )}
             </div>

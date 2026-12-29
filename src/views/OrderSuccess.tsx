@@ -19,7 +19,7 @@ export default function OrderSuccess() {
   const [params] = useSearchParams();
   const orderId = params.get("orderId") || "NC00000001";
   const total = params.get("total") || "0";
-  const method = params.get("method") || "online";
+  const method = params.get("method") || "cod";
   const advance = params.get("advance") || "";
   const balance = params.get("balance") || "";
   const shipping = Number(params.get("shipping") || "0");
@@ -121,7 +121,7 @@ export default function OrderSuccess() {
             <div className="flex justify-between">
               <span>Delivery Charge</span>
               <span className="font-bold text-[#064E3B]">
-                {shippingNum > 0 ? `₹${shippingNum.toLocaleString("en-IN")}` : "ST Courier (FREE)"}
+                {shippingNum > 0 ? `₹${shippingNum.toLocaleString("en-IN")}` : "Standard (ST Courier)"}
               </span>
             </div>
           </div>
@@ -146,8 +146,8 @@ export default function OrderSuccess() {
               {isCOD
                 ? paidAmount > 0
                   ? `COD (₹${paidAmount.toLocaleString("en-IN")} Advance Paid)`
-                  : "Cash on Delivery"
-                : "Online Prepaid (Razorpay UPI/Cards)"}
+                  : "Cash on Delivery (COD)"
+                : "Cash on Delivery (COD)"}
             </span>
           </div>
           <div className="flex justify-between items-center">

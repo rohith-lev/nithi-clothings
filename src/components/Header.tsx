@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useLocation } from "react-router";
 import { useCart } from "../store/cart";
 import { useCustomerAuth } from "../services/customerAuth";
-import { useStoreCategories, isCorsetOrSareeCorsetItem } from "../services/storefront";
+import { useStoreCategories, useStoreProducts, isCorsetOrSareeCorsetItem } from "../services/storefront";
+import { resolveProductPricing } from "../lib/pricing";
 import type { Category } from "../types/store";
 import BrandLogo from "./BrandLogo";
 import MarqueeTicker from "./MarqueeTicker";
@@ -12,6 +13,7 @@ export default function Header() {
   const { cartCount, state } = useCart();
   const { customer, isLoggedIn } = useCustomerAuth();
   const rawCategories = useStoreCategories();
+  const allProducts = useStoreProducts();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -44,6 +46,22 @@ export default function Header() {
       return () => clearTimeout(timer);
     }
   }, [cartCount]);
+
+  const liveSuggestions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q.length < 2) return { products: [], categories: [] as Category[] };
+    const matchedCats = rawCategories
+      .filter((c) => c && c.isActive !== false && (c.name || "").toLowerCase().includes(q))
+      .slice(0, 3);
+    const matchedProds = allProducts
+      .filter((p) => {
+        if (!p || (p.status && p.status !== "ACTIVE")) return false;
+        const hay = `${p.name || ""} ${p.category || ""} ${p.subcategory || ""} ${p.sku || ""} ${p.code || ""} ${p.fabric || ""}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice(0, 6);
+    return { products: matchedProds, categories: matchedCats };
+  }, [searchQuery, allProducts, rawCategories]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,11 +162,6 @@ export default function Header() {
             <div className="inline-flex items-center gap-8 animate-marquee font-nav text-[11px] font-medium tracking-[0.08em] uppercase">
               {[1, 2].map((k) => (
                 <div key={k} className="inline-flex items-center gap-8 shrink-0">
-                  <span className="flex items-center gap-1.5 font-semibold text-amber-300">
-                    <span>🚚</span>
-                    <span>FREE EXPRESS DELIVERY ON ORDERS ₹999+</span>
-                  </span>
-                  <span className="text-emerald-300">•</span>
                   <span className="flex items-center gap-1.5 text-slate-100">
                     <span>💵</span>
                     <span>CASH ON DELIVERY (COD) AVAILABLE PAN-INDIA</span>
@@ -410,7 +423,69 @@ export default function Header() {
                   </button>
                 </div>
               </form>
-              <div className="flex items-center gap-2 mt-2.5 text-[11px] text-[#5C635E]">
+              {/* Live Search Suggestions */}
+              {searchQuery.trim().length >= 2 && (
+                <div className="mt-3 rounded-2xl border border-[#E8E2D5] bg-white shadow-lg overflow-hidden">
+                  {liveSuggestions.categories.length === 0 && liveSuggestions.products.length === 0 ? (
+                    <p className="p-4 text-xs text-[#5C635E]">
+                      No matching products found for &quot;{searchQuery.trim()}&quot;.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#E8E2D5]/60">
+                      {liveSuggestions.categories.length > 0 && (
+                        <div className="p-2.5 flex flex-wrap gap-1.5 bg-[#FAF8F1]/60">
+                          {liveSuggestions.categories.map((cat) => (
+                            <button
+                              key={cat.id || cat.slug}
+                              type="button"
+                              onClick={() => {
+                                navigate(`/shop?category=${encodeURIComponent(cat.slug || cat.id || cat.name)}`);
+                                setSearchOpen(false);
+                                setSearchQuery("");
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-white border border-[#E8E2D5] text-[11px] font-semibold text-[#064E3B] hover:border-[#064E3B] cursor-pointer"
+                            >
+                              Category: {cat.name} →
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {liveSuggestions.products.map((p) => {
+                        const pr = resolveProductPricing(p);
+                        const img = p.coverImage || p.images?.[0] || "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=200&fit=crop";
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              navigate(`/product/${p.id}`);
+                              setSearchOpen(false);
+                              setSearchQuery("");
+                            }}
+                            className="w-full p-2.5 flex items-center gap-3 hover:bg-[#FAF8F1] text-left transition-colors cursor-pointer"
+                          >
+                            <img src={img} alt={p.name} className="w-10 h-12 rounded-lg object-cover bg-[#F3EFE3] shrink-0" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-[#171A18] truncate">{p.name}</p>
+                              <p className="text-[10px] text-[#5C635E] truncate">{p.category}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-xs font-bold text-[#064E3B]">₹{pr.sellingPrice.toLocaleString("en-IN")}</p>
+                              {pr.hasDiscount && (
+                                <p className="text-[10px] text-slate-400">
+                                  <span className="line-through">₹{pr.mrp.toLocaleString("en-IN")}</span>{" "}
+                                  <span className="font-bold text-rose-700">{pr.discountPercent}% OFF</span>
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 mt-2.5 text-[11px] text-[#5C635E]">
                 <span className="font-semibold text-[#C9A227] uppercase tracking-wider">Trending:</span>
                 {["Cotton Nighty", "Unstitched Salwar", "Coord Sets", "Maternity Nighty"].map((tag) => (
                   <button

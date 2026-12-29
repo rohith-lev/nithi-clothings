@@ -14,20 +14,18 @@ export default function AdminSettings() {
     defaultLowThreshold: 10,
     marqueeEnabled: true,
     marqueeTexts: [
-      "COMPLIMENTARY EXPRESS SHIPPING ON ORDERS ABOVE ₹999",
       "NEW ARRIVALS: PURE COTTON & SILK FESTIVE COUTURE",
-      "CASH ON DELIVERY AVAILABLE PAN-INDIA",
-      "EXCLUSIVE COMBO OFFERS: BUY 3 NIGHTIES & GET FREE SHIPPING",
+      "CASH ON DELIVERY (COD) AVAILABLE PAN-INDIA",
       "USE CODE NITHI10 FOR 10% OFF ON FIRST PURCHASE",
     ],
     circularBadgeEnabled: true,
     circularBadgeText: "• LIMITED OFFER • SHOP NOW • NITHI COLLECTIONS • ",
     circularBadgeLink: "/shop?filter=sale",
-    freeShippingThreshold: 999,
+    freeShippingThreshold: 0,
     storeAddress: "Nithi Collections, No. 45, Avinashi Main Road, Kumaran Nagar, Tiruppur, Tamil Nadu - 641603",
-    razorpayKeyId: "rzp_test_U2jwVvz252HQ5w",
-    razorpayKeySecret: "lce5f7oC0UtnH13owVdiEsOG",
-    razorpayEnabled: true,
+    razorpayKeyId: "",
+    razorpayKeySecret: "",
+    razorpayEnabled: false,
   });
 
   const [marqueeRawText, setMarqueeRawText] = useState("");
@@ -149,7 +147,7 @@ export default function AdminSettings() {
                   value={marqueeRawText}
                   onChange={(e) => setMarqueeRawText(e.target.value)}
                   className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-2xl font-mono text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C9A227] leading-relaxed"
-                  placeholder="e.g. COMPLIMENTARY EXPRESS SHIPPING ON ORDERS ABOVE ₹999..."
+                  placeholder="e.g. CASH ON DELIVERY (COD) AVAILABLE PAN-INDIA..."
                 />
               </div>
             </div>

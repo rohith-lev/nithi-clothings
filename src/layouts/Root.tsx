@@ -2,6 +2,7 @@ import { Outlet, ScrollRestoration } from "react-router";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import BottomNav from "../components/BottomNav";
+import ComboOfferPopup from "../components/ComboOfferPopup";
 
 export default function Root() {
   return (
@@ -13,6 +14,7 @@ export default function Root() {
       </main>
       <Footer />
       <BottomNav />
+      <ComboOfferPopup />
     </div>
   );
 }

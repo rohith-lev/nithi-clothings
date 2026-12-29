@@ -1,13 +1,8 @@
 import { Link, useNavigate } from "react-router";
 import { useCart, getCartItemKey } from "../store/cart";
 import { useState } from "react";
-import FreeShippingProgress from "../components/FreeShippingProgress";
 import SEO from "../components/SEO";
 import { resolveProductPricing } from "../lib/pricing";
-
-function calculateShipping(): { charge: number; message: string; isFree: boolean; threshold: number } {
-  return { charge: 0, message: "🎉 FREE Delivery across all orders! (100% Complimentary Express Shipping)", isFree: true, threshold: 0 };
-}
 
 const indianStates = [
   "Tamil Nadu", "Andhra Pradesh", "Telangana", "Kerala", "Karnataka",
@@ -17,11 +12,11 @@ const indianStates = [
 ];
 
 export default function Cart() {
-  const { state, dispatch, cartTotal, cartCount } = useCart();
+  const { state, dispatch, cartTotal, cartCount, cartMrpTotal } = useCart();
   const navigate = useNavigate();
   const [selectedState, setSelectedState] = useState("Tamil Nadu");
 
-  const shipping = calculateShipping();
+  const totalProductSavings = Math.max(0, cartMrpTotal - cartTotal);
   const taxableAmount = cartTotal;
   const cgst = Math.round(taxableAmount * 0.025);
   const sgst = Math.round(taxableAmount * 0.025);
@@ -76,15 +71,6 @@ export default function Cart() {
         )}
       </div>
 
-      {/* Free Shipping Dynamic Bar */}
-      <div className="mb-4 sm:mb-5">
-        <FreeShippingProgress
-          cartTotal={cartTotal}
-          threshold={shipping.threshold}
-          freeShippingUnlocked={shipping.isFree}
-        />
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-start">
         {/* Cart Items List */}
         <div className="lg:col-span-2 space-y-3">
@@ -106,6 +92,7 @@ export default function Cart() {
             const itemTotal = unitPrice * item.quantity;
             const itemMrp = item.mrp !== undefined ? item.mrp : resolvedPricing.mrp;
             const hasItemDiscount = itemMrp > unitPrice;
+            const itemDiscountPct = hasItemDiscount && itemMrp > 0 ? Math.round(((itemMrp - unitPrice) / itemMrp) * 100) : 0;
             const maxStock = (item.stock !== undefined && item.stock > 0) ? item.stock : 99;
 
             return (
@@ -201,8 +188,11 @@ export default function Cart() {
                         ₹{itemTotal.toLocaleString("en-IN")}
                       </span>
                       {hasItemDiscount && (
-                        <p className="font-sans text-[10px] text-[#5C635E] line-through">
-                          ₹{(itemMrp * item.quantity).toLocaleString("en-IN")}
+                        <p className="font-sans text-[10px] text-[#5C635E]">
+                          <span className="line-through">₹{(itemMrp * item.quantity).toLocaleString("en-IN")}</span>{" "}
+                          {itemDiscountPct > 0 && (
+                            <span className="font-bold text-rose-700">{itemDiscountPct}% OFF</span>
+                          )}
                         </p>
                       )}
                     </div>
@@ -235,10 +225,10 @@ export default function Cart() {
             </select>
           </div>
 
-          {/* Automatic Combo Offers Notice */}
+          {/* Payment Mode Notice */}
           <div className="rounded-xl bg-[#FAF8F1] border border-[#E8E2D5] p-3 text-[11px] text-[#5C635E] leading-relaxed">
-            <span className="font-bold text-[#064E3B] block mb-0.5">Combo Discounts Apply Automatically</span>
-            Eligible multi-item discounts (₹30 off/Salwar Set for 2+, ₹15 off/Nighty for 5+) are calculated at checkout on prepaid orders.
+            <span className="font-bold text-[#064E3B] block mb-0.5">Cash on Delivery (COD) Only</span>
+            Pay the full order amount directly upon parcel delivery via ST Courier.
           </div>
 
           {/* Cost Breakdown */}
@@ -249,6 +239,13 @@ export default function Cart() {
                 ₹{cartTotal.toLocaleString("en-IN")}
               </span>
             </div>
+
+            {totalProductSavings > 0 && (
+              <div className="flex justify-between text-emerald-700 font-semibold">
+                <span>Product Discount Savings</span>
+                <span>-₹{totalProductSavings.toLocaleString("en-IN")}</span>
+              </div>
+            )}
 
             <div className="flex justify-between text-[#5C635E]">
               <span>CGST (2.5%)</span>
@@ -262,8 +259,8 @@ export default function Cart() {
 
             <div className="flex justify-between text-[#5C635E]">
               <span>Delivery (ST Courier)</span>
-              <span className="text-emerald-700 font-bold">
-                FREE (₹0)
+              <span className="text-[#064E3B] font-semibold">
+                Confirmed at checkout
               </span>
             </div>
 
@@ -284,7 +281,7 @@ export default function Cart() {
           </button>
 
           <p className="text-center text-[10px] text-slate-500">
-            🔒 256-Bit Encrypted Secure Checkout • Cash on Delivery Available
+            🔒 256-Bit Encrypted Secure Checkout • Cash on Delivery (COD) Only
           </p>
         </div>
       </div>

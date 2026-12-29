@@ -56,7 +56,7 @@ export default function Contact() {
     <div className="font-body min-h-screen bg-[#FAF8F1]">
       <SEO
         title="Contact Us - Customer Support & Boutique Concierge"
-        description="Get in touch with Nithi Collections for order assistance, size inquiries, and pure cotton nighties inquiries. Fast customer support on WhatsApp and email."
+        description="Get in touch with Nithi Collections for order assistance, size inquiries, and pure cotton nighties inquiries. Fast customer support by phone and email."
         canonical="/contact"
         structuredData={contactSchema}
       />
@@ -103,16 +103,6 @@ export default function Contact() {
                   <span>/</span>
                   <a href="tel:9345136762" className="font-bold text-[#064E3B] hover:underline">
                     9345136762
-                  </a>
-                </p>
-                <p>
-                  <a
-                    href="https://wa.me/918122436850"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 transition shadow-xs mt-1"
-                  >
-                    <span>💬 Chat on WhatsApp (+91 8122436850)</span>
                   </a>
                 </p>
                 <p className="text-xs text-[#5C635E] pt-1">Working Hours: Mon – Sat: 9:30 AM to 8:30 PM IST</p>

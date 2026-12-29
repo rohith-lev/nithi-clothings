@@ -15,7 +15,11 @@ const DEFAULT_DESCRIPTION =
   "Shop pure breathable cotton nighties, zip feeding nighties, maternity nightwear, collar & frock models at Nithi Collections. Handcrafted for supreme comfort with fast all-India delivery.";
 const DEFAULT_KEYWORDS =
   "pure cotton nighties, feeding nighties, zip nighty, collar nighty, titanic model nighty, cotton night dress, feeding kurtis, south indian cotton nighty, maternity nightwear, buy nighties online, Nithi Collections";
-const SITE_URL = typeof window !== "undefined" ? window.location.origin : "https://nithicollections.com";
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (typeof window !== "undefined" && window.location.hostname === "localhost"
+    ? window.location.origin
+    : "https://nithicollections.com");
 const DEFAULT_OG_IMAGE = "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=1200&h=630&fit=crop&q=85";
 
 export default function SEO({

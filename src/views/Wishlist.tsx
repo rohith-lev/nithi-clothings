@@ -169,10 +169,6 @@ export default function Wishlist() {
             const discount = pricing.discountPercent;
             const hasDiscount = pricing.hasDiscount;
             const isOutOfStock = product.stock <= 0 || product.inStock === false;
-            const is350Offer =
-              effectivePrice === 350 ||
-              product.price === 350 ||
-              (product.name && product.name.includes("350"));
             const primaryImage =
               product.coverImage ||
               (product.images && product.images[0]) ||
@@ -261,43 +257,34 @@ export default function Wishlist() {
                   </div>
                 </div>
 
-                {/* Bottom Actions (Omitted for ₹350 offer) */}
+                {/* Bottom Actions */}
                 <div className="p-4 sm:p-5 pt-0">
-                  {is350Offer ? (
-                    <Link
-                      to={`/product/${product.id}`}
-                      className="block w-full text-center rounded-xl py-2.5 text-xs font-semibold border border-[#064E3B] text-[#064E3B] hover:bg-emerald-50 transition-colors"
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => handleMoveToCart(product, e)}
+                      disabled={isOutOfStock}
+                      className={`rounded-xl py-2.5 text-xs font-semibold transition-all border cursor-pointer ${
+                        isOutOfStock
+                          ? "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed"
+                          : "border-[#064E3B] text-[#064E3B] hover:bg-emerald-50 active:scale-[0.98]"
+                      }`}
                     >
-                      View Product
-                    </Link>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => handleMoveToCart(product, e)}
-                        disabled={isOutOfStock}
-                        className={`rounded-xl py-2.5 text-xs font-semibold transition-all border cursor-pointer ${
-                          isOutOfStock
-                            ? "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed"
-                            : "border-[#064E3B] text-[#064E3B] hover:bg-emerald-50 active:scale-[0.98]"
-                        }`}
-                      >
-                        {isOutOfStock ? "Sold Out" : "Move to Bag"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleBuyNow(product, e)}
-                        disabled={isOutOfStock}
-                        className={`rounded-xl py-2.5 text-xs font-semibold transition-all shadow-xs cursor-pointer ${
-                          isOutOfStock
-                            ? "bg-stone-200 text-stone-400 cursor-not-allowed"
-                            : "bg-[#064E3B] text-white hover:bg-[#0B3D2E] active:scale-[0.98]"
-                        }`}
-                      >
-                        Buy Now
-                      </button>
-                    </div>
-                  )}
+                      {isOutOfStock ? "Sold Out" : "Move to Bag"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleBuyNow(product, e)}
+                      disabled={isOutOfStock}
+                      className={`rounded-xl py-2.5 text-xs font-semibold transition-all shadow-xs cursor-pointer ${
+                        isOutOfStock
+                          ? "bg-stone-200 text-stone-400 cursor-not-allowed"
+                          : "bg-[#064E3B] text-white hover:bg-[#0B3D2E] active:scale-[0.98]"
+                      }`}
+                    >
+                      Buy Now
+                    </button>
+                  </div>
                 </div>
               </div>
             );

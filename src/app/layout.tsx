@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nithiclothings.com";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nithicollections.com";
 
 export const viewport: Viewport = {
   themeColor: "#064E3B",
@@ -88,9 +88,13 @@ export const metadata: Metadata = {
     shortcut: "/favicon.ico",
     apple: "/favicon.png",
   },
-  verification: {
-    google: "google-site-verification-token", // User can replace with their Search Console token
-  },
+  ...(process.env.GOOGLE_SITE_VERIFICATION
+    ? {
+        verification: {
+          google: process.env.GOOGLE_SITE_VERIFICATION,
+        },
+      }
+    : {}),
   category: "ecommerce",
 };
 
@@ -108,7 +112,7 @@ const structuredData = {
       description: "Premium pure cotton nighties, feeding zip nighties, and ethnic loungewear handcrafted for women.",
       priceRange: "₹₹",
       currenciesAccepted: "INR",
-      paymentAccepted: "Cash, Credit Card, UPI, Net Banking, COD",
+      paymentAccepted: "Cash, COD",
       address: {
         "@type": "PostalAddress",
         addressCountry: "IN",

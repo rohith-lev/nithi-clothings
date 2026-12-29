@@ -31,14 +31,13 @@ const POLICIES: Record<string, PolicyContent> = {
         heading: "3. Refund Processing",
         body: [
           "Once your returned parcel is received at our Athani atelier and inspected (usually within 24–48 hours of receipt), your refund will be initiated.",
-          "For Prepaid orders (UPI, Cards, NetBanking), refunds are credited back to the original source within 3–5 business days.",
-          "For Cash on Delivery (COD) orders, our customer concierge will request your Bank Account or UPI ID to initiate an instant refund transfer.",
+          "For Cash on Delivery (COD) orders, our customer concierge will assist with a bank transfer refund once your return is inspected.",
         ],
       },
       {
         heading: "4. Damaged or Defective Deliveries",
         body: [
-          "In the unlikely event that your order arrives damaged or defective, please contact our support team on WhatsApp at +91 8122436850 or +91 9345136762 with photos within 48 hours. A replacement or full refund will be dispatched immediately at zero shipping cost.",
+          "In the unlikely event that your order arrives damaged or defective, please contact our support team at +91 8122436850 or +91 9345136762 with photos within 48 hours. A replacement or full refund will be dispatched immediately at zero shipping cost.",
         ],
       },
     ],
@@ -51,7 +50,7 @@ const POLICIES: Record<string, PolicyContent> = {
         heading: "1. Dispatch Timelines",
         body: [
           "All orders placed before 3:00 PM IST Monday through Saturday are dispatched from our Athani boutique within 24 to 48 hours.",
-          "You will receive an automated confirmation and WhatsApp tracking alert once your parcel is packed and handed to our logistics partner.",
+          "You will receive an automated confirmation and tracking alert once your parcel is packed and handed to our logistics partner.",
         ],
       },
       {
@@ -63,10 +62,10 @@ const POLICIES: Record<string, PolicyContent> = {
         ],
       },
       {
-        heading: "3. Shipping Charges & Free Delivery",
+        heading: "3. Shipping Charges & Payment Method",
         body: [
-          "Enjoy complimentary FREE express shipping on all orders across India.",
-          "Cash on Delivery (COD) is available with a nominal 10% advance payment to safeguard against transit refusal.",
+          "Applicable shipping charges, if any, are confirmed during checkout prior to order placement.",
+          "We currently accept Cash on Delivery (COD) only — pay the order total directly at delivery.",
         ],
       },
       {
@@ -86,14 +85,14 @@ const POLICIES: Record<string, PolicyContent> = {
         heading: "1. Information We Collect",
         body: [
           "We collect only essential details necessary to process and deliver your orders: your name, shipping address, email, telephone number, and payment preference.",
-          "We never store credit card, debit card numbers, CVVs, or NetBanking credentials on our servers. All transactions are securely handled by RBI-regulated payment gateways (Razorpay).",
+          "We accept Cash on Delivery (COD) only and never ask for or store credit card, debit card, CVV, UPI, or NetBanking credentials.",
         ],
       },
       {
         heading: "2. How We Use Your Data",
         body: [
           "To process and deliver your boutique orders.",
-          "To send order confirmations and WhatsApp dispatch alerts.",
+          "To send order confirmations and dispatch alerts.",
           "To answer your customer care inquiries and handle returns/exchanges.",
         ],
       },
@@ -206,14 +205,6 @@ export default function PolicyPage() {
               className="px-4 py-2 bg-white border border-emerald-300 rounded-xl text-xs font-bold text-[#064E3B] hover:bg-emerald-100 transition shadow-2xs"
             >
               📞 8122436850
-            </a>
-            <a
-              href="https://wa.me/918122436850"
-              target="_blank"
-              rel="noreferrer"
-              className="px-4 py-2 bg-[#064E3B] rounded-xl text-xs font-bold text-white hover:bg-[#0B3D2E] transition shadow-xs"
-            >
-              💬 WhatsApp Us
             </a>
           </div>
         </div>

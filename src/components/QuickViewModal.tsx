@@ -15,9 +15,12 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
   const { dispatch } = useCart();
 
   const [selectedSize, setSelectedSize] = useState("");
+  const [selectedColor, setSelectedColor] = useState("");
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [addedAnimation, setAddedAnimation] = useState(false);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
 
   // Sync initial selections
   useEffect(() => {
@@ -27,9 +30,16 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
         (product.sizeOptions && product.sizeOptions[0]?.size) ||
         "Free Size"
       );
+      setSelectedColor(
+        (product.colorOptions && product.colorOptions[0]?.name) ||
+        (product.colors && product.colors[0]) ||
+        product.color ||
+        "Standard"
+      );
       setSelectedImageIndex(0);
       setQuantity(1);
       setAddedAnimation(false);
+      setIsZoomed(false);
     }
   }, [product]);
 
@@ -68,15 +78,32 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
   const sizeStock = activeSizeOpt ? Number(activeSizeOpt.stock) : Number(product.stock || 0);
   const isOutOfStock = (product && product.status === "OUT OF STOCK") || (sizeStock <= 0 && (product.stock || 0) <= 0);
 
-  const is350Offer =
-    effectivePrice === 350 ||
-    product?.price === 350 ||
-    Boolean(product?.name && product.name.includes("350"));
+  const availableColors = (() => {
+    const seen = new Set<string>();
+    const list: { name: string; hex?: string }[] = [];
+    if (Array.isArray(product.colorOptions)) {
+      for (const co of product.colorOptions) {
+        if (co?.name && !seen.has(co.name.toLowerCase())) {
+          seen.add(co.name.toLowerCase());
+          list.push({ name: co.name, hex: co.hex });
+        }
+      }
+    }
+    if (Array.isArray(product.colors)) {
+      for (const c of product.colors) {
+        if (c && !seen.has(c.toLowerCase())) {
+          seen.add(c.toLowerCase());
+          list.push({ name: c });
+        }
+      }
+    }
+    return list;
+  })();
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
     const finalSize = selectedSize || (product.sizes && product.sizes[0]) || (product.sizeOptions && product.sizeOptions[0]?.size) || "Free Size";
-    const finalColor = (product.colors && product.colors[0]) || product.color || "Standard";
+    const finalColor = selectedColor || (product.colors && product.colors[0]) || product.color || "Standard";
 
     dispatch({
       type: "ADD_TO_CART",
@@ -105,7 +132,7 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
   const handleBuyNow = () => {
     if (isOutOfStock) return;
     const finalSize = selectedSize || (product.sizes && product.sizes[0]) || (product.sizeOptions && product.sizeOptions[0]?.size) || "Free Size";
-    const finalColor = (product.colors && product.colors[0]) || product.color || "Standard";
+    const finalColor = selectedColor || (product.colors && product.colors[0]) || product.color || "Standard";
 
     dispatch({
       type: "ADD_TO_CART",
@@ -148,17 +175,35 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
         </button>
 
         <div className="grid grid-cols-1 gap-5 sm:gap-6 sm:grid-cols-2 items-start">
-          {/* Left: Image & Thumbnails */}
+          {/* Left: Image & Thumbnails (with interactive zoom) */}
           <div className="space-y-3">
-            <div className="relative aspect-[4/5] sm:aspect-[3/4] overflow-hidden rounded-2xl border border-[#E8E2D5] bg-[#F3EFE3] shadow-xs">
+            <div
+              className="relative aspect-[4/5] sm:aspect-[3/4] overflow-hidden rounded-2xl border border-[#E8E2D5] bg-[#F3EFE3] shadow-xs cursor-zoom-in"
+              onMouseEnter={() => setIsZoomed(true)}
+              onMouseLeave={() => setIsZoomed(false)}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+                const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+                setZoomOrigin({ x, y });
+              }}
+              onClick={() => setIsZoomed((z) => !z)}
+            >
               <img
                 src={activePhoto}
                 alt={product.name}
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = FALLBACK_MODAL_IMG;
                 }}
-                className="h-full w-full object-cover transition-all duration-300"
+                style={{
+                  transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                  transform: isZoomed ? "scale(1.85)" : "scale(1)",
+                }}
+                className="h-full w-full object-cover transition-transform duration-200 ease-out"
               />
+              <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2.5 py-0.5 text-[10px] font-semibold text-white pointer-events-none">
+                {isZoomed ? "Tap to reset" : "Hover / tap to zoom"}
+              </span>
               {/* Badges - Offer Badge Only */}
               {dynamicDiscount > 0 && (
                 <div className="absolute left-3 top-3">
@@ -255,6 +300,39 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
               )}
             </div>
 
+            {/* Colours (only when real colors exist) */}
+            {availableColors.length > 1 && (
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#171A18] mb-1.5">
+                  Colour: <span className="text-[#064E3B]">{selectedColor}</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableColors.map((clr) => {
+                    const isSel = selectedColor.toLowerCase() === clr.name.toLowerCase();
+                    return (
+                      <button
+                        key={clr.name}
+                        type="button"
+                        onClick={() => setSelectedColor(clr.name)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${isSel
+                          ? "border-[#064E3B] bg-[#064E3B] text-white"
+                          : "border-[#E8E2D5] bg-white text-[#171A18] hover:border-[#C9A227]"
+                          }`}
+                      >
+                        {clr.hex && (
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/20 shrink-0"
+                            style={{ backgroundColor: clr.hex }}
+                          />
+                        )}
+                        <span>{clr.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Sizes */}
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-[#171A18] mb-1.5">
@@ -335,44 +413,29 @@ export default function QuickViewModal({ product, isOpen, onClose }: QuickViewMo
               </div>
             </div>
 
-            {/* Action Buttons */}
-            <div className="space-y-2 pt-2">
-              {is350Offer ? (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1.5">
-                  <span className="text-xs font-bold text-amber-800 uppercase tracking-wider block">
-                    ✦ Special ₹350 Promotional Offer
-                  </span>
-                  <Link
-                    to={`/product/${product.id}`}
-                    onClick={onClose}
-                    className="inline-block px-5 py-2 rounded-lg bg-[#064E3B] text-white text-xs font-bold hover:bg-[#0B3D2E] transition-colors"
-                  >
-                    View Product Details →
-                  </Link>
-                </div>
-              ) : (
-                <div className="flex gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleAddToCart}
-                    disabled={isOutOfStock}
-                    className={`flex-1 rounded-xl py-3.5 text-xs font-bold uppercase tracking-wider transition-all shadow-md ${addedAnimation
-                      ? "bg-[#C9A227] text-[#171A18]"
-                      : "bg-[#064E3B] text-[#FAF8F1] hover:bg-[#0B3D2E] disabled:opacity-50 cursor-pointer"
-                      }`}
-                  >
-                    {addedAnimation ? "✓ Added to Bag!" : isOutOfStock ? "Out of Stock" : "Add to Bag"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBuyNow}
-                    disabled={isOutOfStock}
-                    className="flex-1 rounded-xl bg-[#064E3B] py-3.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#0B3D2E] transition-colors shadow-md disabled:opacity-50 cursor-pointer"
-                  >
-                    Buy Now
-                  </button>
-                </div>
-              )}
+            {/* Action Buttons (sticky on mobile inside modal) */}
+            <div className="sticky bottom-0 bg-[#FAF8F1] sm:static space-y-2 pt-2 pb-1">
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  disabled={isOutOfStock}
+                  className={`flex-1 rounded-xl py-3.5 text-xs font-bold uppercase tracking-wider transition-all shadow-md ${addedAnimation
+                    ? "bg-[#C9A227] text-[#171A18]"
+                    : "bg-[#064E3B] text-[#FAF8F1] hover:bg-[#0B3D2E] disabled:opacity-50 cursor-pointer"
+                    }`}
+                >
+                  {addedAnimation ? "✓ Added to Bag!" : isOutOfStock ? "Out of Stock" : "Add to Bag"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBuyNow}
+                  disabled={isOutOfStock}
+                  className="flex-1 rounded-xl bg-[#064E3B] py-3.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#0B3D2E] transition-colors shadow-md disabled:opacity-50 cursor-pointer"
+                >
+                  Buy Now
+                </button>
+              </div>
 
               <div className="text-center pt-1">
                 <Link

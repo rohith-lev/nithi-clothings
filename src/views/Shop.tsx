@@ -5,6 +5,8 @@ import { useStoreProducts, useStoreCategories } from "../services/storefront";
 import ProductCard from "../components/ProductCard";
 import MobileFilterDrawer from "../components/MobileFilterDrawer";
 import RecentlyViewedSection from "../components/RecentlyViewedSection";
+import NightyQuizModal from "../components/NightyQuizModal";
+import SizeFinderModal from "../components/SizeFinderModal";
 import SEO from "../components/SEO";
 import { useRecentlyViewed } from "../utils/recentlyViewed";
 import { ProductGridSkeleton } from "../components/SkeletonLoaders";
@@ -28,8 +30,50 @@ export default function Shop() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [sort, setSort] = useState<SortOption>("featured");
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 5000]);
-  const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(() => {
+    const s = searchParams.get("size");
+    return s ? [s] : [];
+  });
+  const [selectedFabrics, setSelectedFabrics] = useState<string[]>(() => {
+    const f = searchParams.get("fabric");
+    return f ? [f] : [];
+  });
+  const [selectedColors, setSelectedColors] = useState<string[]>([]);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [sizeFinderOpen, setSizeFinderOpen] = useState(false);
   const productGridRef = useRef<HTMLDivElement>(null);
+
+  // Derive real fabric & colour filter options strictly from loaded catalogue products
+  const availableFabrics = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of allProducts) {
+      const f = `${p.fabric || ""} ${p.description || ""}`.toLowerCase();
+      if (f.includes("rayon")) set.add("Rayon");
+      if (f.includes("cotton")) set.add("Cotton");
+      if (f.includes("silk")) set.add("Silk");
+      if (f.includes("mulmul")) set.add("Mulmul");
+      if (f.includes("linen")) set.add("Linen");
+    }
+    return Array.from(set).sort();
+  }, [allProducts]);
+
+  const availableColors = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of allProducts) {
+      if (p.color && p.color.trim() && p.color.toLowerCase() !== "standard") set.add(p.color.trim());
+      if (Array.isArray(p.colors)) {
+        for (const c of p.colors) {
+          if (c && c.trim() && c.toLowerCase() !== "standard") set.add(c.trim());
+        }
+      }
+      if (Array.isArray(p.colorOptions)) {
+        for (const co of p.colorOptions) {
+          if (co?.name && co.name.trim() && co.name.toLowerCase() !== "standard") set.add(co.name.trim());
+        }
+      }
+    }
+    return Array.from(set).sort();
+  }, [allProducts]);
 
   useEffect(() => {
     if (subParam && productGridRef.current) {
@@ -347,6 +391,24 @@ export default function Shop() {
       });
     }
 
+    if (selectedFabrics.length > 0) {
+      list = list.filter((p) => {
+        const hay = `${p.fabric || ""} ${p.material || ""} ${p.description || ""}`.toLowerCase();
+        return selectedFabrics.some((fab) => hay.includes(fab.toLowerCase()));
+      });
+    }
+
+    if (selectedColors.length > 0) {
+      list = list.filter((p) => {
+        const prodColors = [
+          p.color || "",
+          ...(Array.isArray(p.colors) ? p.colors : []),
+          ...(Array.isArray(p.colorOptions) ? p.colorOptions.map((co) => co?.name || "") : []),
+        ].map((c) => c.toLowerCase().trim());
+        return selectedColors.some((sel) => prodColors.includes(sel.toLowerCase()));
+      });
+    }
+
     if (selectedSizes.length > 0) {
       list = list.filter((p) => {
         const prodSizes = [
@@ -454,7 +516,7 @@ export default function Shop() {
     }
 
     return list;
-  }, [allProducts, activeCatObj, categoryParam, subParam, filterParam, searchQuery, sort, priceRange, selectedSizes]);
+  }, [allProducts, activeCatObj, categoryParam, subParam, filterParam, searchQuery, sort, priceRange, selectedSizes, selectedFabrics, selectedColors]);
 
   const pageTitle = searchQuery
     ? `Search: "${searchQuery}"`
@@ -477,16 +539,35 @@ export default function Shop() {
       prev.includes(size) ? prev.filter((s) => s !== size) : [...prev, size]
     );
 
+  const toggleFabric = (fab: string) =>
+    setSelectedFabrics((prev) =>
+      prev.includes(fab) ? prev.filter((f) => f !== fab) : [...prev, fab]
+    );
+
+  const toggleColor = (clr: string) =>
+    setSelectedColors((prev) =>
+      prev.includes(clr) ? prev.filter((c) => c !== clr) : [...prev, clr]
+    );
+
   const clearAllFilters = () => {
     navigate("/shop");
     setSearchParams({});
     setPriceRange([0, 5000]);
     setSelectedSizes([]);
+    setSelectedFabrics([]);
+    setSelectedColors([]);
     setSort("featured");
   };
 
   const hasActiveFilters = Boolean(
-    categoryParam || subParam || filterParam || searchQuery || selectedSizes.length > 0 || priceRange[1] < 5000
+    categoryParam ||
+      subParam ||
+      filterParam ||
+      searchQuery ||
+      selectedSizes.length > 0 ||
+      selectedFabrics.length > 0 ||
+      selectedColors.length > 0 ||
+      priceRange[1] < 5000
   );
 
   const activeFilterCount =
@@ -495,6 +576,8 @@ export default function Shop() {
     (filterParam ? 1 : 0) +
     (searchQuery ? 1 : 0) +
     selectedSizes.length +
+    selectedFabrics.length +
+    selectedColors.length +
     (priceRange[1] < 5000 ? 1 : 0);
 
   const totalCategoryProducts = useMemo(() => {
@@ -568,7 +651,21 @@ export default function Shop() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setQuizOpen(true)}
+              className="px-3.5 py-2 rounded-xl border border-[#C9A227] bg-[#FAF8F1] text-[#064E3B] text-xs font-bold hover:bg-[#C9A227] hover:text-[#041D16] transition-colors cursor-pointer"
+            >
+              Find My Nighty
+            </button>
+            <button
+              type="button"
+              onClick={() => setSizeFinderOpen(true)}
+              className="px-3.5 py-2 rounded-xl border border-[#E8E2D5] bg-white text-[#064E3B] text-xs font-bold hover:border-[#064E3B] transition-colors cursor-pointer"
+            >
+              Size Finder
+            </button>
             {/* Mobile Filter Button */}
             <button
               type="button"
@@ -720,6 +817,71 @@ export default function Shop() {
           </div>
         </div>
 
+        {/* Smart Filters: Fabric, Colour & Price Range (derived strictly from live catalog) */}
+        <div className="w-full bg-[#FFFFFF] rounded-2xl border border-slate-200 p-4 mb-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {availableFabrics.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B]">Fabric:</span>
+              {availableFabrics.map((fab) => {
+                const active = selectedFabrics.includes(fab);
+                return (
+                  <button
+                    key={fab}
+                    type="button"
+                    onClick={() => toggleFabric(fab)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#064E3B] text-white border-[#064E3B]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#064E3B]"
+                    }`}
+                  >
+                    {fab}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {availableColors.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B]">Colour:</span>
+              {availableColors.slice(0, 8).map((clr) => {
+                const active = selectedColors.includes(clr);
+                return (
+                  <button
+                    key={clr}
+                    type="button"
+                    onClick={() => toggleColor(clr)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#064E3B] text-white border-[#064E3B]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#064E3B]"
+                    }`}
+                  >
+                    {clr}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2.5 text-xs shrink-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B]">Max Price:</span>
+            <input
+              type="range"
+              min={200}
+              max={5000}
+              step={100}
+              value={priceRange[1]}
+              onChange={(e) => setPriceRange([0, Number(e.target.value)])}
+              className="w-28 accent-[#064E3B] cursor-pointer"
+            />
+            <span className="font-mono font-bold text-[#064E3B] min-w-[54px]">
+              {priceRange[1] >= 5000 ? "All" : `₹${priceRange[1]}`}
+            </span>
+          </div>
+        </div>
+
         {/* Active Filter Chips */}
         {hasActiveFilters && (
           <div className="flex flex-wrap items-center gap-2 mb-6 text-xs bg-[#FFFFFF] border border-[#E8E2D5] rounded-2xl px-4 py-2.5 shadow-2xs">
@@ -766,6 +928,28 @@ export default function Shop() {
               >
                 Size: {s}
                 <button type="button" onClick={() => toggleSize(s)} className="ml-1 hover:text-[#C9A227]">
+                  ✕
+                </button>
+              </span>
+            ))}
+            {selectedFabrics.map((fab) => (
+              <span
+                key={fab}
+                className="inline-flex items-center gap-1 rounded-full bg-[#064E3B] px-3.5 py-1 text-[11px] font-bold text-[#FAF8F1] shadow-xs"
+              >
+                Fabric: {fab}
+                <button type="button" onClick={() => toggleFabric(fab)} className="ml-1 hover:text-[#C9A227]">
+                  ✕
+                </button>
+              </span>
+            ))}
+            {selectedColors.map((clr) => (
+              <span
+                key={clr}
+                className="inline-flex items-center gap-1 rounded-full bg-[#064E3B] px-3.5 py-1 text-[11px] font-bold text-[#FAF8F1] shadow-xs"
+              >
+                Colour: {clr}
+                <button type="button" onClick={() => toggleColor(clr)} className="ml-1 hover:text-[#C9A227]">
                   ✕
                 </button>
               </span>
@@ -946,6 +1130,9 @@ export default function Shop() {
 
         {/* Bottom Recently Viewed Section */}
         <RecentlyViewedSection products={recentProducts} />
+
+      <NightyQuizModal isOpen={quizOpen} onClose={() => setQuizOpen(false)} products={allProducts} />
+      <SizeFinderModal isOpen={sizeFinderOpen} onClose={() => setSizeFinderOpen(false)} />
       </div>
 
       {/* Mobile Bottom-sheet Filter Drawer */}

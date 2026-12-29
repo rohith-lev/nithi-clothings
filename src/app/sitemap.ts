@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { products, categories } from "../data/products";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nithiclothings.com";
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nithicollections.com";
   const now = new Date();
 
   // Core Static Pages

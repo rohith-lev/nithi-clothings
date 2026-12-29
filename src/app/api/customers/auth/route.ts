@@ -180,47 +180,60 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // ── 3. STANDARD SIGN-IN (Email and/or Phone + Password) ──────────────────
+    // ── 3. STANDARD SIGN-IN / SIGN-UP (All 5 Fields Strictly Required) ────────
     const rawIdentifier = typeof body.identifier === "string" ? body.identifier.trim() : "";
     const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
     const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
     const rawName = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
     const rawPassword = typeof body.password === "string" ? body.password : "";
+    const rawAddress = typeof body.address === "string" ? body.address.trim().slice(0, 300) : "";
 
     const cleanPhone = (rawPhone || (!rawIdentifier.includes("@") ? rawIdentifier : "")).replace(/[^0-9]/g, "").slice(-10);
     const cleanEmail = (rawEmail || (rawIdentifier.includes("@") ? rawIdentifier : "")).toLowerCase().slice(0, 120);
 
-    if (!cleanPhone && !cleanEmail) {
+    if (!rawName) {
       return NextResponse.json(
-        { success: false, error: "Please enter your mobile number or email address." },
+        { success: false, error: "Full Name is required." },
         { status: 400 }
       );
     }
 
-    if (cleanPhone && cleanPhone.length < 10) {
+    if (!cleanPhone || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
       return NextResponse.json(
-        { success: false, error: "Please enter a valid 10-digit mobile number." },
+        { success: false, error: "A valid 10-digit Indian mobile number is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return NextResponse.json(
+        { success: false, error: "A valid email address is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!rawPassword || !rawPassword.trim()) {
+      return NextResponse.json(
+        { success: false, error: "Password is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!rawAddress) {
+      return NextResponse.json(
+        { success: false, error: "Delivery Address is required." },
         { status: 400 }
       );
     }
 
     // Lookup existing customer (prefer phone, then email)
-    let customer = null;
-    if (cleanPhone) {
-      customer = await Customer.findOne({ phone: new RegExp(`${cleanPhone}$`) });
-    }
-    if (!customer && cleanEmail) {
+    let customer = await Customer.findOne({ phone: new RegExp(`${cleanPhone}$`) });
+    if (!customer) {
       customer = await Customer.findOne({ email: cleanEmail });
     }
 
     if (customer) {
       if (customer.passwordHash) {
-        if (!rawPassword) {
-          return NextResponse.json(
-            { success: false, error: "Password is required to sign in to your account." },
-            { status: 400 }
-          );
-        }
         const check = verifyPassword(rawPassword, customer.passwordHash);
         if (!check.valid) {
           return NextResponse.json(
@@ -234,7 +247,7 @@ export async function POST(request: NextRequest) {
           await customer.save();
         }
       } else {
-        // Existing guest account without a password must verify ownership via Forgot Password OTP
+        // Existing guest account without a password must verify ownership via Forgot Password email reset
         return NextResponse.json(
           { success: false, error: "Please use Forgot Password to set a password for your existing account." },
           { status: 403 }
@@ -243,25 +256,14 @@ export async function POST(request: NextRequest) {
     }
 
     if (!customer) {
-      if (!cleanPhone) {
-        return NextResponse.json(
-          { success: false, error: "A valid 10-digit mobile number is required for account sign-in or registration." },
-          { status: 400 }
-        );
-      }
-      if (!rawPassword) {
-        return NextResponse.json(
-          { success: false, error: "Please enter a password for your account." },
-          { status: 400 }
-        );
-      }
-      const customerId = `CUST-${cleanPhone || Date.now().toString().slice(-8)}`;
-      const name = rawName || (cleanEmail ? cleanEmail.split("@")[0] : `Customer ${cleanPhone.slice(-4)}`);
+      const customerId = `CUST-${cleanPhone}`;
       customer = new Customer({
         customerId,
-        name,
-        phone: cleanPhone || "",
-        email: cleanEmail || "",
+        name: rawName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        address: rawAddress,
+        addressLine: rawAddress,
         state: "Tamil Nadu",
         passwordHash: hashPassword(rawPassword),
       });
@@ -278,6 +280,11 @@ export async function POST(request: NextRequest) {
       }
       if (cleanEmail && !customer.email) {
         customer.email = cleanEmail;
+        needsSave = true;
+      }
+      if (rawAddress && customer.address !== rawAddress) {
+        customer.address = rawAddress;
+        customer.addressLine = rawAddress;
         needsSave = true;
       }
       if (needsSave) {

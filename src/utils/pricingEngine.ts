@@ -95,24 +95,9 @@ export function calculateOrderPricing(
   }
 
   // --- 1. COMBO DISCOUNTS ---
-  let comboDiscount = 0;
+  // Online/prepaid payment is disabled; orders are Cash on Delivery (COD) only.
+  const comboDiscount = 0;
   const comboDiscountBreakdown: string[] = [];
-
-  if (paymentMethod === "online") {
-    // ❖ Buy two or more Salwar sets: ₹30 price reduction for each set
-    if (salwarCount >= 2) {
-      const discount = salwarCount * 30;
-      comboDiscount += discount;
-      comboDiscountBreakdown.push(`₹30 off per Salwar Set (${salwarCount} sets = -₹${discount})`);
-    }
-
-    // ❖ Buy five or more Nighties: ₹15 discount for each nighty
-    if (nightyCount >= 5) {
-      const discount = nightyCount * 15;
-      comboDiscount += discount;
-      comboDiscountBreakdown.push(`₹15 off per Nighty (${nightyCount} nighties = -₹${discount})`);
-    }
-  }
 
   const subtotalAfterDiscount = Math.max(0, cartSubtotal - comboDiscount);
 
@@ -126,36 +111,19 @@ export function calculateOrderPricing(
   const sgstAmount = Math.round(taxableSubtotal * 0.025);
   const totalTaxAmount = cgstAmount + sgstAmount;
 
-  // --- 3. FREE SHIPPING ACROSS ALL ORDERS ---
-  // Shipping fee calculation rules removed: shipping is 100% free across all orders
-  const isFreeShipping = true;
+  // --- 3. SHIPPING ---
+  const isFreeShipping = false;
   const shippingCharge = 0;
-  const freeShippingReason = "FREE Delivery across all orders (Complimentary Express Shipping)";
+  const freeShippingReason = "";
 
-  // --- 4. COD ELIGIBILITY & ADVANCE AMOUNT ---
-  // Mandatory proportional advance payment rule: 10% advance
-  // Remaining 90% balance is payable in cash upon delivery.
+  // --- 4. COD ONLY (Full order total payable on delivery; no online advance) ---
   const codEligible = totalUnits > 0;
   const codIneligibleReason: string | undefined = undefined;
 
   const grandTotal = taxableSubtotal + totalTaxAmount + shippingCharge;
-  let codAdvanceAmount = 0;
+  const codAdvanceAmount = 0;
   const codAdvanceBreakdown: string[] = [];
-
-  if (paymentMethod === "cod" && codEligible && grandTotal > 0) {
-    // 10% proportional advance rounded to nearest ₹10, minimum ₹50, capped at grandTotal
-    codAdvanceAmount = Math.max(50, Math.round((grandTotal * 0.10) / 10) * 10);
-    codAdvanceAmount = Math.min(codAdvanceAmount, grandTotal);
-
-    codAdvanceBreakdown.push(
-      `Mandatory 10% Partial Advance: ₹${codAdvanceAmount.toLocaleString("en-IN")} (Calculated proportionally based on order total)`
-    );
-    codAdvanceBreakdown.push(
-      `Remaining Balance: ₹${(grandTotal - codAdvanceAmount).toLocaleString("en-IN")} payable in Cash upon Delivery`
-    );
-  }
-
-  const balanceOnDelivery = paymentMethod === "cod" ? Math.max(0, grandTotal - codAdvanceAmount) : 0;
+  const balanceOnDelivery = grandTotal;
 
   return {
     cartSubtotal,
@@ -170,7 +138,7 @@ export function calculateOrderPricing(
     totalTaxAmount,
     shippingCharge: 0,
     grandTotal,
-    isFreeShipping: true,
+    isFreeShipping,
     freeShippingReason,
     comboDiscountBreakdown,
     isTN,

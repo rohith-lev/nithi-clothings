@@ -45,6 +45,7 @@ export default function ProductCard({ product }: Props) {
   const effectiveFinalPrice = pricing.sellingPrice;
   const basePrice = pricing.mrp;
   const hasDiscount = pricing.hasDiscount;
+  const discountPercent = pricing.discountPercent;
   const sizeStock = activeSizeOpt ? Number(activeSizeOpt.stock) : Number(product.stock || 0);
   const isOutOfStock = (product && product.status === "OUT OF STOCK") || (sizeStock <= 0 && (product.stock || 0) <= 0);
 
@@ -53,15 +54,8 @@ export default function ProductCard({ product }: Props) {
     soldCount >= 1000
       ? `${(soldCount / 1000).toFixed(1).replace(/\.0$/, "")}k+ bought`
       : soldCount > 0
-      ? `${soldCount}+ bought`
-      : "";
-  const ratingVal = Math.min(5, Math.max(0, Number(product.rating ?? 4.8)));
-
-  // Check if product is special ₹350 offer where Add to Cart should be omitted in favor of View Details
-  const is350Offer =
-    effectiveFinalPrice === 350 ||
-    product.price === 350 ||
-    (product.name && product.name.includes("350"));
+        ? `${soldCount}+ bought`
+        : "";
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -160,6 +154,13 @@ export default function ProductCard({ product }: Props) {
             )}
           </Link>
 
+          {/* High-Contrast Discount Badge on Product Image Top-Left */}
+          {hasDiscount && discountPercent > 0 && !isOutOfStock && (
+            <span className="absolute left-2.5 top-2.5 sm:left-3 sm:top-3 z-10 inline-flex items-center rounded-md bg-[#8B1E24] border border-white/25 px-2 py-0.5 font-sans text-[11px] sm:text-xs font-bold tracking-tight text-white shadow-[0_2px_8px_rgba(0,0,0,0.28)] tabular-nums">
+              -{discountPercent}%
+            </span>
+          )}
+
           {/* Plain Heart-Shaped Like Button (no circular wrapper) */}
           <button
             type="button"
@@ -212,20 +213,20 @@ export default function ProductCard({ product }: Props) {
         </div>
 
         {/* Product Details & Bottom Bar */}
-        <div className="flex flex-col justify-between flex-1 bg-[#FFFFFF] p-2 sm:p-2.5 rounded-b-2xl font-body">
+        <div className="flex flex-col justify-between flex-1 bg-[#FFFFFF] p-2.5 sm:p-3 rounded-b-2xl font-body border-t border-slate-100">
           <div className="mb-1.5">
             {/* Stock Status + Quick View Trigger */}
-            <div className="flex items-center justify-between gap-1.5 mb-1">
+            <div className="flex items-center justify-between gap-1.5 mb-1.5">
               {isOutOfStock ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md">
+                <span className="inline-flex items-center text-[10px] font-bold text-rose-800 bg-rose-100 border border-rose-300 px-1.5 py-0.5 rounded-md whitespace-nowrap">
                   Sold Out
                 </span>
               ) : sizeStock > 0 && sizeStock <= 5 ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
+                <span className="inline-flex items-center text-[10px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-md whitespace-nowrap tabular-nums">
                   Only {sizeStock} left
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md">
+                <span className="inline-flex items-center text-[10px] font-semibold text-[#1B4332] bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md whitespace-nowrap">
                   In Stock
                 </span>
               )}
@@ -233,14 +234,14 @@ export default function ProductCard({ product }: Props) {
               <button
                 type="button"
                 onClick={handleOpenQuickView}
-                className="sm:hidden text-[10px] font-semibold text-[#064E3B] underline underline-offset-2 cursor-pointer"
+                className="sm:hidden shrink-0 text-[10px] font-semibold text-[#1B4332] underline underline-offset-2 cursor-pointer"
               >
                 Quick View
               </button>
             </div>
 
             <Link to={`/product/${product.id}`} className="block group/title cursor-pointer">
-              <h3 className="font-product line-clamp-2 text-[13px] sm:text-[15px] font-semibold leading-snug text-[#171A18] transition-colors group-hover/title:text-[#064E3B] tracking-[-0.01em]">
+              <h3 className="font-product line-clamp-2 text-[13px] sm:text-[15px] font-semibold leading-snug text-[#171A18] transition-colors group-hover/title:text-[#1B4332] tracking-[-0.01em]">
                 {product.name}
               </h3>
             </Link>
@@ -252,53 +253,31 @@ export default function ProductCard({ product }: Props) {
             )}
           </div>
 
-          {/* Bottom Row: Price, Discount & Star Rating + Add to Cart */}
+          {/* Bottom Row: Price & MRP + Add to Cart */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-1.5 pt-2 border-t border-slate-100 mt-auto">
-            {/* Price & Inline Star Rating */}
-            <Link to={`/product/${product.id}`} className="flex flex-col cursor-pointer min-w-0">
-              <div className="flex items-center justify-between sm:justify-start gap-1.5 flex-nowrap">
-                <div className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
-                  <span className="font-price text-sm sm:text-base font-bold text-[#064E3B] tracking-[-0.02em] whitespace-nowrap">
-                    ₹{effectiveFinalPrice.toLocaleString("en-IN")}
-                  </span>
-                  {hasDiscount && (
-                    <span className="font-price text-[11px] font-normal text-slate-400 line-through whitespace-nowrap">
-                      ₹{basePrice.toLocaleString("en-IN")}
-                    </span>
-                  )}
-                </div>
-                <span
-                  className="inline-flex items-center gap-0.5 text-[10.5px] sm:text-[11px] font-semibold text-[#C9A227] shrink-0 whitespace-nowrap bg-[#FAF8F1] sm:bg-transparent px-1.5 py-0.5 sm:p-0 rounded-md border border-[#E8E2D5]/70 sm:border-0"
-                  aria-label={`Rated ${ratingVal.toFixed(1)} out of 5`}
-                >
-                  <svg className="w-3 h-3 fill-[#C9A227]" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.957a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.368 2.448a1 1 0 00-.364 1.118l1.287 3.957c.3.921-.755 1.688-1.54 1.118l-3.368-2.448a1 1 0 00-1.175 0l-3.368 2.448c-.784.57-1.838-.197-1.539-1.118l1.287-3.957a1 1 0 00-.364-1.118L2.063 9.384c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69l1.286-3.957z" />
-                  </svg>
-                  <span className="text-[#171A18]">{ratingVal.toFixed(1)}</span>
+            {/* Price Hierarchy */}
+            <Link to={`/product/${product.id}`} className="flex items-baseline gap-1.5 cursor-pointer min-w-0 flex-wrap">
+              <span className="font-price text-[15px] sm:text-base font-extrabold text-[#1B4332] tracking-[-0.02em] whitespace-nowrap tabular-nums">
+                ₹{effectiveFinalPrice.toLocaleString("en-IN")}
+              </span>
+              {hasDiscount && (
+                <span className="font-price text-[11px] font-medium text-slate-500 line-through whitespace-nowrap tabular-nums">
+                  ₹{basePrice.toLocaleString("en-IN")}
                 </span>
-              </div>
+              )}
             </Link>
 
             {/* Add to Cart Button (Full-width on mobile, Right-aligned on desktop) */}
             <div className="w-full sm:w-auto shrink-0">
-              {is350Offer ? (
-                <Link
-                  to={`/product/${product.id}`}
-                  className="w-full sm:w-auto py-1.5 sm:py-1 px-2.5 rounded-lg border border-[#064E3B] text-[#064E3B] hover:bg-emerald-50 font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-colors inline-flex items-center justify-center cursor-pointer"
-                >
-                  View Details
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  disabled={isOutOfStock}
-                  className="w-full sm:w-auto py-1.5 sm:py-1 px-2.5 sm:px-3 rounded-lg bg-[#064E3B] hover:bg-[#0B3D2E] text-white font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs hover:shadow-xs cursor-pointer flex items-center justify-center gap-1"
-                >
-                  <span>🛒</span>
-                  <span>{isOutOfStock ? "Out of Stock" : "Add to Cart"}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={isOutOfStock}
+                className="w-full sm:w-auto py-1.5 sm:py-1 px-2.5 sm:px-3 rounded-lg bg-[#064E3B] hover:bg-[#0B3D2E] text-white font-button text-[10px] sm:text-[11px] font-semibold tracking-[0.02em] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs hover:shadow-xs cursor-pointer flex items-center justify-center gap-1"
+              >
+                <span>🛒</span>
+                <span>{isOutOfStock ? "Out of Stock" : "Add to Cart"}</span>
+              </button>
             </div>
           </div>
         </div>

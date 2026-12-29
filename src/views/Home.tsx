@@ -3,8 +3,12 @@ import { Link, useNavigate } from "react-router";
 import { useStoreProducts, useStoreCategories } from "../services/storefront";
 import ProductCard from "../components/ProductCard";
 import CircularCategoryBrowser from "../components/CircularCategoryBrowser";
+import RecentlyViewedSection from "../components/RecentlyViewedSection";
+import NightyQuizModal from "../components/NightyQuizModal";
+import SizeFinderModal from "../components/SizeFinderModal";
 import SEO from "../components/SEO";
 import { resolveProductPricing } from "../lib/pricing";
+import { useRecentlyViewed } from "../utils/recentlyViewed";
 
 export default function Home() {
   const navigate = useNavigate();
@@ -33,6 +37,21 @@ export default function Home() {
   const activeProducts = products.filter((p) => p.status === "ACTIVE" || (!p.status && p.stock > 0));
 
   const [activeTab, setActiveTab] = useState<"featured" | "bestseller" | "new">("featured");
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [sizeFinderOpen, setSizeFinderOpen] = useState(false);
+  const recentProducts = useRecentlyViewed(products);
+
+  // Real aggregate review stats ONLY from actual product documents (never invent reviews)
+  const reviewStats = useMemo(() => {
+    const withReviews = activeProducts.filter((p) => Number(p.reviews || 0) > 0);
+    const totalReviews = withReviews.reduce((sum, p) => sum + Number(p.reviews || 0), 0);
+    const weightedRating =
+      totalReviews > 0
+        ? withReviews.reduce((sum, p) => sum + Number(p.rating || 0) * Number(p.reviews || 0), 0) /
+          totalReviews
+        : 0;
+    return { totalReviews, weightedRating };
+  }, [activeProducts]);
 
   // Scroll Reveal Intersection Observer
   const containerRef = useRef<HTMLDivElement>(null);
@@ -112,21 +131,21 @@ export default function Home() {
   const whyChooseUs = [
     {
       icon: (
-        <svg className="w-5 h-5 text-[#2563EB]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-        </svg>
-      ),
-      title: "Quality Stitching & Finish",
-      desc: "Reinforced seams, colorfast dyes, and durable cotton tailored for long-lasting comfort.",
-    },
-    {
-      icon: (
         <svg className="w-5 h-5 text-[#064E3B]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
         </svg>
       ),
-      title: "100% Breathable Cotton",
-      desc: "Pure combed cotton, mulmul, and soft everyday fabrics designed for daily comfort.",
+      title: "Fabric Quality",
+      desc: "Each product lists its exact fabric, length, sleeve style, and wash care inside the description.",
+    },
+    {
+      icon: (
+        <svg className="w-5 h-5 text-[#2563EB]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      ),
+      title: "Easy 7-Day Exchange",
+      desc: "Unused, unwashed items with tags and original packaging qualify for exchange or return within 7 days of delivery.",
     },
     {
       icon: (
@@ -134,17 +153,20 @@ export default function Home() {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
         </svg>
       ),
-      title: "Pan-India Express Delivery",
-      desc: "Fast dispatch with Cash on Delivery (COD) and complimentary FREE express shipping on all orders.",
+      title: "Delivery & COD Info",
+      desc: "Pan-India dispatch via ST Courier with Cash on Delivery (COD) only.",
     },
     {
       icon: (
         <svg className="w-5 h-5 text-[#064E3B]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
         </svg>
       ),
-      title: "Customer Support Helpline",
-      desc: "Dedicated support team at 8122436850 & 9345136762 for order tracking and sizing help.",
+      title: "Customer Reviews",
+      desc:
+        reviewStats.totalReviews > 0
+          ? `${reviewStats.weightedRating.toFixed(1)} / 5 average from ${reviewStats.totalReviews} verified product review(s).`
+          : "No published customer reviews yet. Verified reviews will appear here as shoppers rate their orders.",
     },
   ];
 
@@ -202,7 +224,7 @@ export default function Home() {
             </p>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
                 to={activeHeroBanner?.linkTarget || "/shop"}
                 className="inline-flex items-center justify-center px-7 py-3.5 rounded-full bg-[#064E3B] text-white font-button font-semibold text-xs sm:text-[13px] tracking-[0.02em] shadow-lg hover:bg-[#0B3D2E] hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 border border-emerald-600/30"
@@ -210,12 +232,20 @@ export default function Home() {
                 <span>{activeHeroBanner?.ctaLabel || "Shop All Collections"}</span>
                 <span className="ml-2">→</span>
               </Link>
-              <Link
-                to="/shop?category=nighty"
-                className="inline-flex items-center justify-center px-7 py-3.5 rounded-full bg-white/10 text-white border border-white/30 font-button font-semibold text-xs sm:text-[13px] tracking-[0.02em] backdrop-blur-sm hover:bg-white hover:text-[#064E3B] transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0"
+              <button
+                type="button"
+                onClick={() => setQuizOpen(true)}
+                className="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-[#C9A227] text-[#041D16] font-button font-bold text-xs sm:text-[13px] tracking-[0.02em] shadow-lg hover:brightness-110 transition-all cursor-pointer"
               >
-                <span>Nighty Special</span>
-              </Link>
+                <span>Find My Perfect Nighty</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSizeFinderOpen(true)}
+                className="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-white/10 text-white border border-white/30 font-button font-semibold text-xs sm:text-[13px] tracking-[0.02em] backdrop-blur-sm hover:bg-white hover:text-[#064E3B] transition-all cursor-pointer"
+              >
+                <span>Size Finder</span>
+              </button>
             </div>
 
             {/* Trust Badges in Hero */}
@@ -413,8 +443,16 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 6. BRAND VALUE PILLARS */}
-      <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* 6. TRUST SECTION (Real data only — no invented reviews) */}
+      <section className="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <span className="font-nav text-[11px] uppercase tracking-[0.16em] text-[#C9A227] font-medium block mb-1">
+            Why Shop With Us
+          </span>
+          <h2 className="font-collection text-2xl sm:text-3xl font-medium text-[#064E3B] tracking-[-0.015em]">
+            Quality, Transparency & Care
+          </h2>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
           {whyChooseUs.map((pillar, idx) => (
             <div
@@ -434,6 +472,15 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {/* Recently Viewed (only rendered when user has viewed items) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+        <RecentlyViewedSection products={recentProducts} />
+      </div>
+
+      {/* Interactive Modals */}
+      <NightyQuizModal isOpen={quizOpen} onClose={() => setQuizOpen(false)} products={products} />
+      <SizeFinderModal isOpen={sizeFinderOpen} onClose={() => setSizeFinderOpen(false)} />
     </div>
   );
 }

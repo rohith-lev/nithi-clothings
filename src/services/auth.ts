@@ -91,14 +91,23 @@ export const authService = {
     }
   },
 
-  async login(email: string, password?: string, twoFactorCode?: string): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
+  async login(
+    email: string,
+    password?: string,
+    twoFactorCode?: string
+  ): Promise<{ success: boolean; user?: AdminUser; error?: string; requires2FA?: boolean }> {
     const cleanEmail = email.toLowerCase().trim();
 
     try {
       const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, password })
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+          ...(twoFactorCode ? { totpCode: twoFactorCode.trim() } : {}),
+        }),
       });
       
       const contentType = res.headers.get("content-type") || "";
@@ -111,13 +120,16 @@ export const authService = {
       }
       
       if (data && data.success && data.token) {
-        // Store both user and token
         const fullUser: AdminUser = { ...data.user, token: data.token };
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(fullUser));
         authListeners.forEach((fn) => fn(fullUser));
         return { success: true, user: fullUser };
       } else {
-        return { success: false, error: data?.error || 'Authentication failed' };
+        return {
+          success: false,
+          requires2FA: Boolean(data?.requires2FA),
+          error: data?.error || 'Authentication failed',
+        };
       }
     } catch (err) {
       console.error("Login fetch error:", err);

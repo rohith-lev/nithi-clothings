@@ -60,14 +60,18 @@ export const customerAuthService = {
     identifier: string,
     password?: string,
     name?: string,
-    extra?: { phone?: string; email?: string }
+    extra?: { phone?: string; email?: string; address?: string }
   ): Promise<{ success: boolean; customer?: CustomerUser; error?: string }> {
     const clean = identifier?.trim() || "";
     const phone = (extra?.phone || (!clean.includes("@") ? clean : "")).replace(/[^0-9]/g, "").slice(-10);
     const email = (extra?.email || (clean.includes("@") ? clean : "")).trim().toLowerCase();
+    const address = extra?.address?.trim() || "";
 
-    if (!clean && !phone && !email) {
-      return { success: false, error: "Please enter your mobile number or email address." };
+    if (!name?.trim() || !phone || !email || !password?.trim() || !address) {
+      return {
+        success: false,
+        error: "Full Name, 10-digit Mobile Number, Email Address, Password, and Delivery Address are all required.",
+      };
     }
 
     try {
@@ -78,8 +82,9 @@ export const customerAuthService = {
           identifier: clean || phone || email,
           phone,
           email,
-          password: password?.trim() || "",
-          name: name?.trim(),
+          address,
+          password: password.trim(),
+          name: name.trim(),
         }),
       });
 
@@ -97,21 +102,7 @@ export const customerAuthService = {
       listeners.forEach((fn) => fn(customerUser));
       return { success: true, customer: customerUser };
     } catch (e: any) {
-      console.warn("API customer auth failed, falling back to local session:", e);
-      const isEmail = clean.includes("@") || Boolean(email);
-      const finalPhone = phone || (!isEmail ? clean.replace(/[^0-9]/g, "") : "");
-      const customerUser: CustomerUser = {
-        customerId: `CUST-${finalPhone ? finalPhone.slice(-8) : Date.now().toString().slice(-6)}`,
-        name: name || (isEmail ? (email || clean).split("@")[0] : `Customer ${finalPhone.slice(-4)}`),
-        phone: finalPhone,
-        email: email || (isEmail ? clean : ""),
-        state: "Tamil Nadu",
-        createdAt: new Date().toISOString(),
-      };
-
-      localStorage.setItem(CUSTOMER_SESSION_KEY, JSON.stringify(customerUser));
-      listeners.forEach((fn) => fn(customerUser));
-      return { success: true, customer: customerUser };
+      return { success: false, error: e?.message || "Unable to connect to authentication server." };
     }
   },
 

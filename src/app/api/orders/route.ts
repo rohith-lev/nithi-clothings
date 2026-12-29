@@ -156,59 +156,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Normalize payment method
+    // Restrict payment method strictly to Cash on Delivery (COD) only
     const rawMethod = sanitizeString(paymentMethod || "COD", 20).toUpperCase();
-    const normalizedPaymentMethod =
-      rawMethod === "ONLINE" || rawMethod === "RAZORPAY" ? "Online" : rawMethod === "COD" ? "COD" : "Online";
-
-    // Verify Razorpay signature server-side strictly for Online orders
-    const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
-    const { razorpay_order_id, razorpay_signature } = body;
-    let paymentVerified = false;
-
-    if (normalizedPaymentMethod === "Online") {
-      if (!safePaymentReference || !razorpay_order_id || !razorpay_signature) {
-        return NextResponse.json(
-          { success: false, error: "Payment verification parameters (orderId, paymentReference, signature) are required for Online orders." },
-          { status: 400 }
-        );
-      }
-      if (!rzpSecret) {
-        return NextResponse.json(
-          { success: false, error: "Razorpay payment credentials not configured on the server." },
-          { status: 500 }
-        );
-      }
-
-      const crypto = await import("crypto");
-      const generatedSignature = crypto
-        .createHmac("sha256", rzpSecret)
-        .update(`${razorpay_order_id}|${safePaymentReference}`)
-        .digest("hex");
-
-      const bufA = Buffer.from(razorpay_signature, "utf-8");
-      const bufB = Buffer.from(generatedSignature, "utf-8");
-
-      if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
-        return NextResponse.json(
-          { success: false, error: "Payment verification failed: Razorpay signature mismatch." },
-          { status: 400 }
-        );
-      }
-      paymentVerified = true;
-    } else if (normalizedPaymentMethod === "COD" && safePaymentReference && razorpay_signature && razorpay_order_id && rzpSecret) {
-      // Advance COD payment verification
-      const crypto = await import("crypto");
-      const generatedSignature = crypto
-        .createHmac("sha256", rzpSecret)
-        .update(`${razorpay_order_id}|${safePaymentReference}`)
-        .digest("hex");
-      const bufA = Buffer.from(razorpay_signature, "utf-8");
-      const bufB = Buffer.from(generatedSignature, "utf-8");
-      if (bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB)) {
-        paymentVerified = true;
-      }
+    if (rawMethod !== "COD") {
+      return NextResponse.json(
+        { success: false, error: "Only Cash on Delivery (COD) is currently accepted." },
+        { status: 400 }
+      );
     }
+    const normalizedPaymentMethod = "COD";
+    const paymentVerified = false;
 
     // Server-Side Price & Inventory Verification
     let serverCalculatedSubtotal = 0;
@@ -359,21 +316,13 @@ export async function POST(request: NextRequest) {
     const tax = cgst + sgst;
     const finalServerTotal = taxableSubtotal + tax + shippingFee;
 
-    // Verify payment status strictly via server cryptographic verification
-    const isOnlinePaid = normalizedPaymentMethod === "Online" && paymentVerified;
-    const isCodAdvancePaid = normalizedPaymentMethod === "COD" && paymentVerified;
-    const paymentStatus = isOnlinePaid
-      ? "Paid"
-      : isCodAdvancePaid
-      ? "Advance Paid"
-      : "Pending";
+    // COD-only mode: full total payable upon delivery
+    const paymentStatus = "Pending";
 
     const customerId = sanitizeString(body.customerId || body.customer?.customerId, 60);
     const orderId = `ORD-${Date.now().toString().slice(-6)}`;
-    const requestedCodAdvance = typeof body.codAdvanceAmount === "number" ? Math.max(0, body.codAdvanceAmount) : 0;
-    const requestedBalanceOnDelivery = typeof body.balanceOnDelivery === "number"
-      ? Math.max(0, body.balanceOnDelivery)
-      : Math.max(0, finalServerTotal - requestedCodAdvance);
+    const requestedCodAdvance = 0;
+    const requestedBalanceOnDelivery = finalServerTotal;
 
     const newOrder = new Order({
       orderId,

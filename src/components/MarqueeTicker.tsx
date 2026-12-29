@@ -3,9 +3,8 @@ import { Link } from "react-router";
 
 export default function MarqueeTicker() {
   const [tickerItems, setTickerItems] = useState<string[]>([
-    "FREE EXPRESS SHIPPING ON QUALIFYING ORDERS",
-    "CASH ON DELIVERY AVAILABLE PAN-INDIA",
-    "EASY 7-DAY EXCHANGE & SECURE PAYMENTS",
+    "CASH ON DELIVERY (COD) AVAILABLE PAN-INDIA",
+    "EASY 7-DAY EXCHANGE & REPLACEMENTS",
   ]);
   const [enabled, setEnabled] = useState(false); // Essential info ticker only — no promotional pop-ups
 
@@ -19,7 +18,14 @@ export default function MarqueeTicker() {
             setEnabled(settings.marqueeEnabled);
           }
           if (settings.marqueeTexts && Array.isArray(settings.marqueeTexts) && settings.marqueeTexts.length > 0) {
-            setTickerItems(settings.marqueeTexts);
+            const filtered = settings.marqueeTexts.filter(
+              (item: unknown) =>
+                typeof item === "string" &&
+                !/free\s+(express\s+)?(delivery|shipping)|complimentary\s+express/i.test(item)
+            );
+            if (filtered.length > 0) {
+              setTickerItems(filtered);
+            }
           }
         }
       } catch (e) {
